@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16
+    container_name: prp-postgres
+    environment:
+      POSTGRES_USER: prp
+      POSTGRES_PASSWORD: prp_dev_password
+      POSTGRES_DB: perfume_review
+    ports:
+      - "5432:5432"
+    volumes:
+      - prp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prp -d perfume_review"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # api サービスは Phase 1（API プロジェクト作成後）に追加する
+
+volumes:
+  prp_pgdata:
