@@ -30,4 +30,13 @@ perfume-review-platform/
 
 ## セットアップ
 
-（Phase 1 で記載予定）
+### ローカル DB
+
+1. `.env.example` を `.env` にコピーし、`POSTGRES_PASSWORD` に自分で決めたパスワードを設定する。`.env` は Git に含めない
+2. Docker Desktop の起動後、リポジトリのルートで `docker compose up -d db` を実行する。DB はホストの `127.0.0.1:5432` だけで公開される（他の端末からは接続できない）
+
+DBeaver の PostgreSQL 接続には、ホスト `127.0.0.1`、ポート `5432`、データベース `perfume_review`、ユーザー `prp`、`.env` に設定したパスワードを指定する。
+
+`POSTGRES_PASSWORD` は、DB のデータが空のときの初回起動時だけ反映される。作成済みのボリュームがある場合、`.env` を変えても既存 DB のパスワードは変わらない。既存 DB のパスワードを変えるときは、`docker compose exec db psql -U prp -d perfume_review` で接続し、`\password prp` を実行する。
+
+その他のセットアップは Phase 1 で記載予定。

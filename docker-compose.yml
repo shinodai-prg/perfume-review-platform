@@ -4,10 +4,10 @@ services:
     container_name: prp-postgres
     environment:
       POSTGRES_USER: prp
-      POSTGRES_PASSWORD: prp_dev_password
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を設定してください（.env.example を参照）}"
       POSTGRES_DB: perfume_review
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - prp_pgdata:/var/lib/postgresql/data
     healthcheck:
