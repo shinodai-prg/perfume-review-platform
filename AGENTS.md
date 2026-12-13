@@ -30,3 +30,22 @@
 
 - Issue 起票、ブランチ作成、PR、レビュー、マージ、Issue クローズはユーザーが主導する
 - AI は手順の説明、作業の相談、差分レビューを支援する。ユーザーが明示的に依頼しない限り、この一連の流れを代行しない
+
+## プロジェクト情報
+
+- バックエンド: `backend/`（ASP.NET Core、`net10.0`）。ソリューションは `backend/PerfumeReview.slnx`
+- DB: PostgreSQL 16（`docker-compose.yml` の `db` サービス）。パスワードは `.env`（Git に含めない）
+- 設計資料: DB 設計は `docs/design/database-design.md`、ADR は `docs/adr/`
+
+## よく使うコマンド（リポジトリのルートで実行）
+
+- DB 起動: `docker compose up -d db`
+- ビルド: `dotnet build backend/PerfumeReview.slnx`
+- API 起動: `dotnet run --project backend/PerfumeReview.Api`（http://localhost:5222）
+- テスト: `dotnet test backend/PerfumeReview.slnx`（テストプロジェクト追加後）
+
+## ADR の書き方
+
+- `docs/adr/NNNN-タイトル.md` で作り、`docs/adr/README.md` の形式（状態 / 日付、コンテキスト、却下案を含む選択肢、決定、根拠とトレードオフ、影響）に従う
+- AI が書いたたたき台は冒頭にその旨を書き、状態は Proposed にする。Accepted にするのはユーザー
+- ADR を足したら `docs/adr/README.md` の一覧も更新する
