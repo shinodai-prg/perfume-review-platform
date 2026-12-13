@@ -10,7 +10,9 @@ if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("接続文字列 'PerfumeReview' が設定されていません。");
 }
 
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseNpgsql(connectionString)
+            .UseSnakeCaseNamingConvention());
 
 builder.Services.AddOpenApi();
 

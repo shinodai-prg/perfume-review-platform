@@ -20,6 +20,81 @@ namespace PerfumeReview.Api.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.Brand", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_brands");
+
+                    b.ToTable("brands", (string)null);
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.BrandPreviousName", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BrandId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("brand_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("UsedFromYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("used_from_year");
+
+                    b.Property<int?>("UsedUntilYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("used_until_year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_brand_previous_names");
+
+                    b.HasIndex("BrandId")
+                        .HasDatabaseName("ix_brand_previous_names_brand_id");
+
+                    b.ToTable("brand_previous_names", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_brand_previous_names_used_years", "used_from_year IS NULL OR used_until_year IS NULL OR used_from_year <= used_until_year");
+                        });
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.BrandPreviousName", b =>
+                {
+                    b.HasOne("PerfumeReview.Api.Domain.Brand", "Brand")
+                        .WithMany("PreviousNames")
+                        .HasForeignKey("BrandId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_brand_previous_names_brands_brand_id");
+
+                    b.Navigation("Brand");
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.Brand", b =>
+                {
+                    b.Navigation("PreviousNames");
+                });
 #pragma warning restore 612, 618
         }
     }
