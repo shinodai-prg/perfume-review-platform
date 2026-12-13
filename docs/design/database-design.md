@@ -50,7 +50,7 @@ brands（ブランド）
 
 - 上記以外の違い（全角と半角、記号・アクセント記号の有無など）は区別する。似た名前は、登録時に人間が確認する
 - 比較用に変換した値は保存せず、元の入力を表示用に残す
-- 比較用の変換（大文字小文字・空白）は、式インデックスで実装できることを、補足の重複判定とブランド名で確認した。香水名・`Other` の濃度名への適用と、全角空白の扱いは未決定
+- 比較用の変換（大文字小文字・空白）は、式インデックス `lower(btrim(regexp_replace(列, '\s+', ' ', 'g')))` で実装する。ブランド名（現在の名称・旧名称）、香水名、`Other` の濃度名に適用済み。全角空白の扱いは未決定
 
 ### ブランド
 
@@ -72,9 +72,11 @@ brands（ブランド）
 ### 濃度
 
 - 香水の濃度ごとに「濃度の管理単位」を作り、処方版はその管理単位に紐付ける
-- 濃度の候補は Parfum/Extrait、Eau de Parfum、Eau de Toilette、Eau de Cologne、Other、Unknown の6分類で始める案
-- `Other` を選んだ場合は、具体的な濃度名を必ず入力する
-- 同じ香水に `Unknown` の管理単位を複数作れる。別の管理単位であることは、実際に異なる濃度だと確定したことを意味しない
+- 濃度の候補は Parfum、Extrait de Parfum、Eau de Parfum、Eau de Toilette、Eau de Cologne、Other、Unknown の7分類とする。Parfum と Extrait de Parfum は、ボトルの表記どおりに選べるよう分ける
+- `Other` を選んだ場合は、具体的な濃度名を必ず入力する。`Other` 以外では、具体的な濃度名を持たない
+- 同じ香水に、同じ濃度の管理単位は1つだけ作れる。同じ濃度での違いは、処方版で表す
+- 例外として、同じ香水に `Unknown` の管理単位を複数作れる。別の管理単位であることは、実際に異なる濃度だと確定したことを意味しない
+- `Other` は、具体的な濃度名が異なれば別の管理単位として複数作れる。具体的な濃度名が同じ（「名前の比較」の規則で同じとみなす）ものは作れない
 
 #### 濃度ごとの廃盤
 
@@ -255,9 +257,10 @@ erDiagram
 | brand_id | bigint | FK → brands(id) | ブランドを参照する。ブランド名の検索・フィルタは Phase 2 の予定 |
 | name | text | NOT NULL | 香水名 |
 | release_year | int | NULL 可 | 任意情報。不明な香水もあるため NULL 許容 |
-| created_at / updated_at | timestamptz | NOT NULL | 監査用。タイムゾーン付きで保存 |
+| created_at / updated_at | timestamptz | NOT NULL | 監査用。タイムゾーン付きで保存。アプリが `SaveChanges` の直前に UTC で設定する（下記） |
 
-- **同じブランドの同名の香水は 1 件にまとめる。** 濃度違い・処方違いは、濃度の管理単位と処方版で分ける。名前が同じで別物の香水が現れた場合は、名前に区別できる語を付けて登録する。`(brand_id, name)` に UNIQUE 制約を設ける案。名前の比較は「名前の比較（重複判定）」に従う
+- **同じブランドの同名の香水は 1 件にまとめる。** 濃度違い・処方違いは、濃度の管理単位と処方版で分ける。名前が同じで別物の香水が現れた場合は、名前に区別できる語を付けて登録する。`(brand_id, 正規化した name)` の一意インデックス `ux_fragrances_brand_name_normalized` で保証する。名前の比較は「名前の比較（重複判定）」に従う
+- **作成日時・更新日時は、アプリが一括で設定する。** `IHasTimestamps` を実装したエンティティについて、`AppDbContext` の `SaveChanges` / `SaveChangesAsync` が、追加時に両方を、更新時に更新日時だけを設定する。更新時は作成日時を書き換えない。DB のトリガーは使わないため、直接 SQL で変更した場合は設定されない（アプリのチェックと同じ扱い）
 
 ### fragrance_concentrations（香水の濃度）
 
@@ -265,9 +268,13 @@ erDiagram
 | :--- | :--- | :--- |
 | id | bigint | PK。香水の濃度を識別する |
 | fragrance_id | bigint | FK → fragrances(id)。どの香水の濃度かを示す |
-| concentration | text | 濃度の選択肢。値の保存方法と制約は未決定 |
-| other_concentration_name | text | `Other` のときに必須とする具体的な濃度名の案 |
+| concentration | text | NOT NULL。C# の enum `Concentration` のメンバー名を、そのまま文字列で保存する（`Parfum` / `ExtraitDeParfum` / `EDP` / `EDT` / `EDC` / `Other` / `Unknown`）。`CHECK` 制約 `ck_fragrance_concentrations_concentration` で、この7つに限る |
+| other_concentration_name | text | `Other` のときは必須、それ以外は NULL。`CHECK ((concentration = 'Other') = (other_concentration_name IS NOT NULL))` で保証する |
 | is_discontinued | boolean | `true` は廃盤、`false` は廃盤ではない、`NULL` は不明とする案 |
+
+- 濃度の値は、PostgreSQL の enum 型やマスタテーブルではなく、text と `CHECK` で保存する。DB で値を読めること、値の追加・変更が `CHECK` を変える migration だけで済むことを優先した。enum のメンバー名が保存形式になるため、メンバー名を変える場合は、既存の値を書き換える migration も必要になる
+- 同じ香水に同じ濃度の管理単位は1つ。部分ユニークインデックス `ux_fragrance_concentrations_fragrance_concentration`（`(fragrance_id, concentration) WHERE concentration NOT IN ('Other', 'Unknown')`）で保証する
+- `Other` の具体的な濃度名の重複は、部分ユニークインデックス `ux_fragrance_concentrations_other_name`（`(fragrance_id, 正規化した other_concentration_name) WHERE concentration = 'Other'`）で禁止する
 
 ### fragrance_versions（処方版）
 
@@ -303,6 +310,8 @@ erDiagram
 - 後続版から前の版への外部キーも、既定の動作（削除を拒否）のままにする。後続版が参照する版は削除できない
 - アーカイブ履歴から処方版への外部キーは `ON DELETE CASCADE` にする。どこからも参照されない版を削除すると、履歴も一緒に削除される。以前の「香水とともにレビューも削除する」案とは異なり、対象は操作履歴だけ
 - 旧名称からブランドへの外部キーは `ON DELETE CASCADE` にする。旧名称はブランドに付属する情報で、ブランドがなくなれば残す意味がないため。ブランドを削除すると、旧名称も一緒に削除される（ローカルの PostgreSQL 16 で確認済み）
+- 香水からブランドへの外部キーは `ON DELETE RESTRICT` にする。香水が残っているブランドは削除できない（ローカルの PostgreSQL 16 で確認済み）
+- 濃度の管理単位から香水への外部キーは `ON DELETE CASCADE` にする。濃度の管理単位は香水の一部として扱う。処方版が参照する管理単位がある場合は、処方版側の外部キーで削除が止まる（処方版の外部キーは今後追加する）
 
 EF Core は、必須の外部キー（null を許さない FK プロパティ）に、既定で `ON DELETE CASCADE` を設定する。上で「既定の動作（削除を拒否）」とした外部キーは、PostgreSQL の既定の動作を指す。EF Core では、設定クラスで `OnDelete(DeleteBehavior.Restrict)` などを明示する必要がある。
 
@@ -379,6 +388,9 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 | 最初の処方に直前の版または処方変更年を指定する | 登録・更新できない |
 | 同じ香水に、濃度が不明な管理単位を複数登録する | 登録できる。それぞれが実際に異なる濃度だとは断定しない |
 | 濃度に Other を選び、具体的な濃度名を入力しない | 登録できない |
+| 濃度に EDT などを選び、具体的な濃度名を入力する | 登録できない |
+| 同じ香水に EDP の管理単位を2つ登録する | 2つ目は登録できない |
+| 同じ香水に、Other「Eau Fraiche」と Other「eau  fraiche」を登録する | 2つ目は登録できない |
 | 同じ濃度の管理単位・変更年の後の処方を、補足のない既存版がある状態で追加する | 先に既存版に補足を登録する必要がある。新しい版にも異なる補足が必要 |
 | Unknown を既存の EDP に統合すると、同じ変更年の版の補足が重複する | 問題を表示し、補足の修正後に統合する。レビューは削除しない |
 | Unknown を既存の EDP に統合すると、最初の処方が2件になる | 問題を表示し、修正後に統合する。レビューは削除しない |
@@ -402,7 +414,8 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 | :--- | :--- | :--- |
 | PK（自動） | brands(id), brand_previous_names(id), fragrances(id), fragrance_concentrations(id), fragrance_versions(id), reviews(id), fragrance_version_archive_events(id) | B+Tree。主キー参照用 |
 | FK インデックスの案 | brand_previous_names(brand_id), fragrances(brand_id), fragrance_concentrations(fragrance_id), fragrance_versions(fragrance_concentration_id), reviews(fragrance_version_id), fragrance_version_archive_events(fragrance_version_id) | PostgreSQL は FK に自動でインデックスを作らない。関連する旧名称・香水・濃度・版・レビュー・履歴の取得に向けて検討する |
-| ユニークの案 | fragrances(brand_id, name) | 同じブランドの同名の香水を 1 件にまとめる。比較は「名前の比較（重複判定）」に従う。式インデックスなどの具体策は未決定 |
+| ユニーク（式インデックス） | fragrances(brand_id, 正規化した name) | 同じブランドの同名の香水を 1 件にまとめる。比較は「名前の比較（重複判定）」に従う |
+| ユニーク（部分インデックス） | fragrance_concentrations(fragrance_id, concentration)、fragrance_concentrations(fragrance_id, 正規化した other_concentration_name) | 同じ香水の同じ濃度、同じ名前の `Other` を 1 つにする。対象の行は `WHERE` で絞る |
 
 - 一覧取得の `ORDER BY created_at DESC` が遅くなった場合、`reviews(fragrance_version_id, created_at DESC)` の複合インデックスを Phase 2 の SQL チューニング（10 万件検証）で計測して判断する
 
@@ -410,7 +423,8 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 
 - 処方版の前後関係について、公開前に DB のトリガーでの循環の検証を追加するか
 - 管理者向け認証・認可の具体的な方法（公開前に導入する）
-- ブランドの旧名称の検索方法（部分一致を使うかなど。検索機能は Phase 2 で実装）と、香水名・`Other` の濃度名への正規化の適用
+- ブランドの旧名称の検索方法（部分一致を使うかなど。検索機能は Phase 2 で実装）
+- 名前の比較で、全角空白を空白として扱うか
 - レビュー投稿とアーカイブの順番付けのうち、ロック待ち時間の上限と、待ちきれなかった場合の扱い
 
 ## 正規化について
