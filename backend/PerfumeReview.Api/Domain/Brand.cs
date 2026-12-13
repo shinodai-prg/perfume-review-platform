@@ -10,4 +10,7 @@ public class Brand
 
     // このブランドの旧名称の一覧
     public List<BrandPreviousName> PreviousNames { get; set; } = [];
+
+    // このブランドの香水の一覧
+    public List<Fragrance> Fragrances { get; set; } = [];
 }
