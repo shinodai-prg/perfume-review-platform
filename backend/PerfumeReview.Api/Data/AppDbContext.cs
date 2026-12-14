@@ -20,6 +20,8 @@ public class AppDbContext : DbContext
     public DbSet<BrandPreviousName> BrandPreviousNames => Set<BrandPreviousName>();
     public DbSet<Fragrance> Fragrances => Set<Fragrance>();
     public DbSet<FragranceConcentration> FragranceConcentrations => Set<FragranceConcentration>();
+    public DbSet<FragranceVersion> FragranceVersions => Set<FragranceVersion>();
+    public DbSet<FragranceVersionArchiveEvent> FragranceVersionArchiveEvents => Set<FragranceVersionArchiveEvent>();
 
     // 同期版・非同期版のどちらで保存しても、保存の直前に作成日時・更新日時を設定する。
     // 引数なしの SaveChanges() / SaveChangesAsync(CancellationToken) は、内部でこの 2 つを呼ぶ
