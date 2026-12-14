@@ -225,7 +225,7 @@ erDiagram
     fragrance_version_archive_events {
         bigint id PK
         bigint fragrance_version_id FK
-        text action "archived または unarchived"
+        text action "Archived または Unarchived"
         text reason "操作の理由（任意）"
         timestamptz occurred_at "操作日時"
     }
@@ -296,7 +296,7 @@ erDiagram
 | :--- | :--- | :--- |
 | id | bigint | 履歴を識別する ID |
 | fragrance_version_id | bigint | 操作対象の処方版を示す FK |
-| action | text | NOT NULL。`archived`（アーカイブ）または `unarchived`（解除）のどちらか。`CHECK (action IN ('archived', 'unarchived'))` で値を限定する |
+| action | text | NOT NULL。C# の enum `ArchiveAction` のメンバー名を、そのまま文字列で保存する。`Archived`（アーカイブ）または `Unarchived`（解除）のどちらか。`CHECK` 制約 `ck_fragrance_version_archive_events_action`（`action IN ('Archived', 'Unarchived')`）で値を限定する。濃度と同じく、メンバー名を変える場合は既存の値を書き換える migration も必要になる |
 | reason | text | NULL 可。操作の理由。任意 |
 | occurred_at | timestamptz | NOT NULL。操作日時 |
 
@@ -311,9 +311,12 @@ erDiagram
 - アーカイブ履歴から処方版への外部キーは `ON DELETE CASCADE` にする。どこからも参照されない版を削除すると、履歴も一緒に削除される。以前の「香水とともにレビューも削除する」案とは異なり、対象は操作履歴だけ
 - 旧名称からブランドへの外部キーは `ON DELETE CASCADE` にする。旧名称はブランドに付属する情報で、ブランドがなくなれば残す意味がないため。ブランドを削除すると、旧名称も一緒に削除される（ローカルの PostgreSQL 16 で確認済み）
 - 香水からブランドへの外部キーは `ON DELETE RESTRICT` にする。香水が残っているブランドは削除できない（ローカルの PostgreSQL 16 で確認済み）
-- 濃度の管理単位から香水への外部キーは `ON DELETE CASCADE` にする。濃度の管理単位は香水の一部として扱う。処方版が参照する管理単位がある場合は、処方版側の外部キーで削除が止まる（処方版の外部キーは今後追加する）
+- 濃度の管理単位から香水への外部キーは `ON DELETE CASCADE` にする。濃度の管理単位は香水の一部として扱う。処方版が参照する管理単位がある場合は、処方版側の外部キーで削除が止まる
+- 処方版から濃度の管理単位への外部キーは `ON DELETE RESTRICT` にする。処方版が残っている管理単位は削除できない。香水 → ブランドと同じく、親の削除を拒否する外部キーとしてそろえた（ローカルの PostgreSQL 16 で確認済み）
 
 EF Core は、必須の外部キー（null を許さない FK プロパティ）に、既定で `ON DELETE CASCADE` を設定する。上で「既定の動作（削除を拒否）」とした外部キーは、PostgreSQL の既定の動作を指す。EF Core では、設定クラスで `OnDelete(DeleteBehavior.Restrict)` などを明示する必要がある。
+
+後続版から前の版への外部キーは、EF Core では `DeleteBehavior.ClientNoAction` にする。`DeleteBehavior.NoAction` だと、DbContext が後続版を読み込んでいる場合に、EF Core が後続版の `previous_version_id` を先に NULL にしてから版を削除する。そのため、参照されている版も削除できてしまう（使い捨てのコンソールアプリで確認済み）。`ClientNoAction` は後続版を変更せず、判定を DB の外部キーに任せる。DB に作られる制約は、どちらも `NO ACTION` で同じ。
 
 ### reviews
 
@@ -341,7 +344,7 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 | 同じ条件の版が複数ある場合、全版に補足を付ける | 複数行を確認する必要があるため、管理単位の行ロックの中でアプリが検証する |
 | 処方変更年がある版は「最初の処方か」が「いいえ」 | `CHECK (reformulation_year IS NULL OR is_initial IS FALSE)` で保証する |
 | アーカイブ済みの版には新規レビューを投稿できない | 投稿とアーカイブが同時に行われても矛盾しない方法を検討する |
-| アーカイブ操作履歴の値は 2 種類に限る | `CHECK (action IN ('archived', 'unarchived'))` で保証する |
+| アーカイブ操作履歴の値は 2 種類に限る | `CHECK (action IN ('Archived', 'Unarchived'))` で保証する |
 | レビューや後続版から参照される版は削除できない | 外部キーの既定の動作（削除を拒否）で保証する |
 | すでにアーカイブ済みの版は再度アーカイブできない（解除も同様） | 状態の更新時に、行ロックの中で現在の状態を確認し、条件に合わなければエラーにする |
 
