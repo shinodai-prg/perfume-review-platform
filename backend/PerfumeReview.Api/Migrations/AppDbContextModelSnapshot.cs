@@ -159,6 +159,101 @@ namespace PerfumeReview.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PerfumeReview.Api.Domain.FragranceVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<long>("FragranceConcentrationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fragrance_concentration_id");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<bool?>("IsInitial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_initial");
+
+                    b.Property<long?>("PreviousVersionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("previous_version_id");
+
+                    b.Property<int?>("ReformulationYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("reformulation_year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fragrance_versions");
+
+                    b.HasAlternateKey("Id", "FragranceConcentrationId")
+                        .HasName("ak_fragrance_versions_id_fragrance_concentration_id");
+
+                    b.HasIndex("FragranceConcentrationId")
+                        .HasDatabaseName("ix_fragrance_versions_fragrance_concentration_id");
+
+                    b.HasIndex("PreviousVersionId", "FragranceConcentrationId")
+                        .HasDatabaseName("ix_fragrance_versions_previous_version_id_fragrance_concentrat");
+
+                    b.ToTable("fragrance_versions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fragrance_versions_initial_has_no_previous", "NOT (is_initial IS TRUE AND (previous_version_id IS NOT NULL OR reformulation_year IS NOT NULL))");
+
+                            t.HasCheckConstraint("ck_fragrance_versions_not_self_previous", "previous_version_id IS DISTINCT FROM id");
+
+                            t.HasCheckConstraint("ck_fragrance_versions_year_means_not_initial", "reformulation_year IS NULL OR is_initial IS FALSE");
+                        });
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.FragranceVersionArchiveEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<long>("FragranceVersionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fragrance_version_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fragrance_version_archive_events");
+
+                    b.HasIndex("FragranceVersionId")
+                        .HasDatabaseName("ix_fragrance_version_archive_events_fragrance_version_id");
+
+                    b.ToTable("fragrance_version_archive_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fragrance_version_archive_events_action", "action IN ('Archived', 'Unarchived')");
+                        });
+                });
+
             modelBuilder.Entity("PerfumeReview.Api.Domain.BrandPreviousName", b =>
                 {
                     b.HasOne("PerfumeReview.Api.Domain.Brand", "Brand")
@@ -193,6 +288,37 @@ namespace PerfumeReview.Api.Migrations
                         .HasConstraintName("fk_fragrance_concentrations_fragrances_fragrance_id");
 
                     b.Navigation("Fragrance");
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.FragranceVersion", b =>
+                {
+                    b.HasOne("PerfumeReview.Api.Domain.FragranceConcentration", "FragranceConcentration")
+                        .WithMany()
+                        .HasForeignKey("FragranceConcentrationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fragrance_versions_fragrance_concentrations_fragrance_conce");
+
+                    b.HasOne("PerfumeReview.Api.Domain.FragranceVersion", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousVersionId", "FragranceConcentrationId")
+                        .HasPrincipalKey("Id", "FragranceConcentrationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_fragrance_versions_fragrance_versions_previous_version_id_f");
+
+                    b.Navigation("FragranceConcentration");
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.FragranceVersionArchiveEvent", b =>
+                {
+                    b.HasOne("PerfumeReview.Api.Domain.FragranceVersion", "FragranceVersion")
+                        .WithMany()
+                        .HasForeignKey("FragranceVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fragrance_version_archive_events_fragrance_versions_fragran");
+
+                    b.Navigation("FragranceVersion");
                 });
 
             modelBuilder.Entity("PerfumeReview.Api.Domain.Brand", b =>
