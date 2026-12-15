@@ -2,10 +2,10 @@ namespace PerfumeReview.Api.Domain;
 
 public class FragranceVersion
 {
-    // 処方版の ID
+    // 処方版のID
     public long Id { get; set; }
 
-    // 濃度の管理単位の ID
+    // 濃度の管理単位のID
     public long FragranceConcentrationId { get; set; }
 
     // 最初の処方か（true / false / 不明は null）
@@ -17,7 +17,7 @@ public class FragranceVersion
     // 版を見分ける補足
     public string? Description { get; set; }
 
-    // 直前の版の ID（不明・未登録なら null）
+    // 直前の版のID（不明・未登録なら null）
     public long? PreviousVersionId { get; set; }
 
     // アーカイブ中か

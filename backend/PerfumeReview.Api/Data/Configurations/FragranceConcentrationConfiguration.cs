@@ -14,7 +14,7 @@ public class FragranceConcentrationConfiguration : IEntityTypeConfiguration<Frag
         // CHECK 制約
         builder.ToTable(t =>
         {
-            // 濃度の値を 7 つに限る（Concentration enum のメンバー名と一致させる）
+            // 濃度の値を7つに限る（Concentration enum のメンバー名と一致させる）
             t.HasCheckConstraint(
                 "ck_fragrance_concentrations_concentration",
                 "concentration IN ('Parfum', 'ExtraitDeParfum', 'EDP', 'EDT', 'EDC', 'Other', 'Unknown')");

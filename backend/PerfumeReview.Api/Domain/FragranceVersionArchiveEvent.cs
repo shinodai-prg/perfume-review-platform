@@ -2,10 +2,10 @@ namespace PerfumeReview.Api.Domain;
 
 public class FragranceVersionArchiveEvent
 {
-    // 履歴の ID
+    // 履歴のID
     public long Id { get; set; }
 
-    // 操作対象の処方版の ID
+    // 操作対象の処方版のID
     public long FragranceVersionId { get; set; }
 
     // アーカイブしたか、解除したか
