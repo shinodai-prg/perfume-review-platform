@@ -306,7 +306,7 @@ erDiagram
 
 使い捨ての PostgreSQL 16 のデータベースで、次のとおり働くことを確認した。
 
-- レビューから処方版への外部キーは、既定の動作（削除を拒否）のままにする。レビューが参照する処方版は削除できない
+- レビューから処方版への外部キーは `ON DELETE RESTRICT` にする。レビューが参照する処方版は削除できない。レビューは利用者の評価として残すため、削除の代わりにアーカイブする。香水 → ブランド、処方版 → 濃度の管理単位とそろえた（ローカルの PostgreSQL 16 で確認済み）
 - 後続版から前の版への外部キーも、既定の動作（削除を拒否）のままにする。後続版が参照する版は削除できない
 - アーカイブ履歴から処方版への外部キーは `ON DELETE CASCADE` にする。どこからも参照されない版を削除すると、履歴も一緒に削除される。以前の「香水とともにレビューも削除する」案とは異なり、対象は操作履歴だけ
 - 旧名称からブランドへの外部キーは `ON DELETE CASCADE` にする。旧名称はブランドに付属する情報で、ブランドがなくなれば残す意味がないため。ブランドを削除すると、旧名称も一緒に削除される（ローカルの PostgreSQL 16 で確認済み）
@@ -318,23 +318,32 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 
 後続版から前の版への外部キーは、EF Core では `DeleteBehavior.ClientNoAction` にする。`DeleteBehavior.NoAction` だと、DbContext が後続版を読み込んでいる場合に、EF Core が後続版の `previous_version_id` を先に NULL にしてから版を削除する。そのため、参照されている版も削除できてしまう（使い捨てのコンソールアプリで確認済み）。`ClientNoAction` は後続版を変更せず、判定を DB の外部キーに任せる。DB に作られる制約は、どちらも `NO ACTION` で同じ。
 
+レビューから処方版への外部キーは必須なので、EF Core が FK を NULL にしてすり抜けることはない。`DeleteBehavior.Restrict` のまま、次のとおり拒否されることを、使い捨てのコンソールアプリで確認した。
+
+- DbContext がレビューを読み込んでいる場合：`Remove()` を呼んだ時点で、EF Core が `InvalidOperationException` を出す。削除の連鎖をその場で処理する設定（`CascadeDeleteTiming` の既定値 `Immediate`）のため、`SaveChanges` を待たない
+- 読み込んでいない場合：`SaveChanges()` で DB の外部キー違反（23503）になる
+
 ### reviews
 
 | カラム | 型 | 制約 | 意図 |
 | :--- | :--- | :--- | :--- |
 | id | bigint | PK, IDENTITY | fragrances と同じ方針 |
-| fragrance_version_id | bigint | FK → fragrance_versions(id) | レビュー対象の処方版を示す。処方版の削除でレビューを自動削除しない |
-| rating | smallint | NOT NULL, CHECK (1〜5) | DB レベルで値域を保証 |
-| comment | text | NOT NULL | 本文 |
-| reviewer_name | text | NOT NULL | **暫定措置。** Phase 2 で JWT 認証を導入したら `user_id`（FK → users）に置き換える。Phase 1 のレビューは、その時点で削除する |
+| fragrance_version_id | bigint | FK → fragrance_versions(id), ON DELETE RESTRICT | レビュー対象の処方版を示す。処方版の削除でレビューを自動削除しない |
+| rating | smallint | NOT NULL, CHECK (1〜5) | DB レベルで値域を保証。`ck_reviews_rating`（`rating BETWEEN 1 AND 5`）。C# では `short` で表す |
+| comment | text | NOT NULL, CHECK（空白だけを拒否） | 本文。`ck_reviews_comment_not_blank`（`comment ~ '\S'`）で、空文字・空白だけの値を拒否する |
+| reviewer_name | text | NOT NULL, CHECK（空白だけを拒否） | `ck_reviews_reviewer_name_not_blank`（`reviewer_name ~ '\S'`）で、空文字・空白だけの値を拒否する。**暫定措置。** Phase 2 で JWT 認証を導入したら `user_id`（FK → users）に置き換える。Phase 1 のレビューは、その時点で削除する |
 | created_at / updated_at | timestamptz | NOT NULL | 一覧の並び順（新着順）にも使用 |
+
+- 空白の判定（`\S`）は、PostgreSQL の正規表現の空白文字に従う。全角スペース（U+3000）が空白として扱われるかは DB のロケールに依存する。ロケールが `en_US.utf8`（libc）の環境で、全角スペースだけの値が拒否されることを確認した
+- 空白の判定は、名前の比較（重複判定）の正規化（`lower(btrim(regexp_replace(...)))`）とは目的が違う。値を変換せず、空白以外の文字があるかだけを見る
 
 ## 制約の実装方法の整理
 
 | 守りたいルール | 実装方法の検討 |
 | :--- | :--- |
-| 評価は 1〜5 | `CHECK` 制約で、1行の評価値を検証する案 |
-| レビューは存在する処方版に紐付く | 外部キーで参照先の存在を保証する案 |
+| 評価は 1〜5 | `CHECK` 制約 `ck_reviews_rating` で保証する |
+| レビューの本文・投稿者名は空白だけにしない | `CHECK` 制約 `ck_reviews_comment_not_blank` / `ck_reviews_reviewer_name_not_blank`（`~ '\S'`）で保証する |
+| レビューは存在する処方版に紐付く | 外部キーで参照先の存在を保証する |
 | 最初の処方は濃度の管理単位につき1件まで | `fragrance_concentration_id` を必須とし、`is_initial` が `true` の行だけを対象にした部分ユニークインデックス `(fragrance_concentration_id) WHERE is_initial` で保証する |
 | 最初の処方は前の版・処方変更年を持たない | `CHECK (NOT (is_initial IS TRUE AND (previous_version_id IS NOT NULL OR reformulation_year IS NOT NULL)))` のような行内の `CHECK` で保証する |
 | 版自身を直前の版に指定しない | `CHECK (previous_version_id IS DISTINCT FROM id)` で保証する |
@@ -345,7 +354,7 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 | 処方変更年がある版は「最初の処方か」が「いいえ」 | `CHECK (reformulation_year IS NULL OR is_initial IS FALSE)` で保証する |
 | アーカイブ済みの版には新規レビューを投稿できない | 投稿とアーカイブが同時に行われても矛盾しない方法を検討する |
 | アーカイブ操作履歴の値は 2 種類に限る | `CHECK (action IN ('Archived', 'Unarchived'))` で保証する |
-| レビューや後続版から参照される版は削除できない | 外部キーの既定の動作（削除を拒否）で保証する |
+| レビューや後続版から参照される版は削除できない | 外部キーで保証する。レビューは `ON DELETE RESTRICT`、後続版は既定の動作（`NO ACTION`） |
 | すでにアーカイブ済みの版は再度アーカイブできない（解除も同様） | 状態の更新時に、行ロックの中で現在の状態を確認し、条件に合わなければエラーにする |
 
 アプリの入力チェックは利用者に分かりやすいエラーを返すために有用だが、チェック後に別の操作が同じデータを変更する可能性がある。複数行にまたがるルールは、チェックだけでなくトランザクションや同時更新の扱いも含めて実装方法を決める。直接 SQL でデータを変更した場合はアプリのチェックを通らない。

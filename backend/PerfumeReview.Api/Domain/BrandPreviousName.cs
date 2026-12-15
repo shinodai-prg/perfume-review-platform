@@ -2,7 +2,7 @@ namespace PerfumeReview.Api.Domain;
 
 public class BrandPreviousName
 {
-    // 旧名称のブランドID
+    // 旧名称のID
     public long Id { get; set; }
 
     // ブランドID

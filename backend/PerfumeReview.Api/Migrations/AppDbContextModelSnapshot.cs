@@ -254,6 +254,57 @@ namespace PerfumeReview.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PerfumeReview.Api.Domain.Review", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("FragranceVersionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fragrance_version_id");
+
+                    b.Property<short>("Rating")
+                        .HasColumnType("smallint")
+                        .HasColumnName("rating");
+
+                    b.Property<string>("ReviewerName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reviewer_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reviews");
+
+                    b.HasIndex("FragranceVersionId")
+                        .HasDatabaseName("ix_reviews_fragrance_version_id");
+
+                    b.ToTable("reviews", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reviews_comment_not_blank", "comment ~ '\\S'");
+
+                            t.HasCheckConstraint("ck_reviews_rating", "rating BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_reviews_reviewer_name_not_blank", "reviewer_name ~ '\\S'");
+                        });
+                });
+
             modelBuilder.Entity("PerfumeReview.Api.Domain.BrandPreviousName", b =>
                 {
                     b.HasOne("PerfumeReview.Api.Domain.Brand", "Brand")
@@ -303,7 +354,7 @@ namespace PerfumeReview.Api.Migrations
                         .WithMany()
                         .HasForeignKey("PreviousVersionId", "FragranceConcentrationId")
                         .HasPrincipalKey("Id", "FragranceConcentrationId")
-                        .OnDelete(DeleteBehavior.NoAction)
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .HasConstraintName("fk_fragrance_versions_fragrance_versions_previous_version_id_f");
 
                     b.Navigation("FragranceConcentration");
@@ -317,6 +368,18 @@ namespace PerfumeReview.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_fragrance_version_archive_events_fragrance_versions_fragran");
+
+                    b.Navigation("FragranceVersion");
+                });
+
+            modelBuilder.Entity("PerfumeReview.Api.Domain.Review", b =>
+                {
+                    b.HasOne("PerfumeReview.Api.Domain.FragranceVersion", "FragranceVersion")
+                        .WithMany()
+                        .HasForeignKey("FragranceVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reviews_fragrance_versions_fragrance_version_id");
 
                     b.Navigation("FragranceVersion");
                 });
