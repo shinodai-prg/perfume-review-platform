@@ -45,4 +45,23 @@ public class ReviewsController : ControllerBase
 
         return Ok(review);
     }
+
+    // レビューの投稿
+    [HttpPost("api/fragrance-versions/{fragranceVersionId:long}/reviews")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ReviewResponse>> Create(long fragranceVersionId, CreateReviewRequest request)
+    {
+        var review = await _service.CreateAsync(fragranceVersionId, request);
+
+        // 処方版が存在しない・アーカイブ済みなら 404
+        if (review == null)
+        {
+            return NotFound();
+        }
+
+        // 201 Created で返す。Location ヘッダーには、詳細（GetById）の URL が入る
+        return CreatedAtAction(nameof(GetById), new { id = review.Id }, review);
+    }
 }
