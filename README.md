@@ -28,6 +28,15 @@ perfume-review-platform/
 - レビューは評価 1〜5、コメント、作成日時を持つ
 - 管理者は不適切なレビューを非公開にできる
 
+## アーキテクチャの進め方
+
+| フェーズ | 構成 |
+| :--- | :--- |
+| Phase 1 | `PerfumeReview.Api` 1 プロジェクトのレイヤード構成（Controller → Service → Repository） |
+| Phase 2 | Api / Application / Domain / Infrastructure の 4 プロジェクトのクリーンアーキテクチャへ移行し、DDD の戦術的パターン（値オブジェクト、集約など）で Domain 層を作り直す |
+
+最初から複雑な構成にせず、機能とルールが増えてから構造を進化させます。移行した理由・コスト・効果は ADR に記録します。
+
 ## セットアップ
 
 ### ローカル DB

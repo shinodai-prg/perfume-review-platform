@@ -25,7 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<Review> Reviews => Set<Review>();
 
     // 同期版・非同期版のどちらで保存しても、保存の直前に作成日時・更新日時を設定する。
-    // 引数なしの SaveChanges() / SaveChangesAsync(CancellationToken) は、内部でこの 2 つを呼ぶ
+    // 引数なしの SaveChanges() / SaveChangesAsync(CancellationToken) は、内部でこの2つを呼ぶ
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         SetTimestamps();
