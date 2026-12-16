@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PerfumeReview.Api.Data;
+using PerfumeReview.Api.Repositories;
+using PerfumeReview.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +15,13 @@ if (string.IsNullOrWhiteSpace(connectionString))
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention());
+
+// Controller を使えるようにする
+builder.Services.AddControllers();
+
+// レビューの Repository と Service（リクエストごとに1つ作る。AppDbContext と同じ寿命）
+builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
+builder.Services.AddScoped<ReviewService>();
 
 builder.Services.AddOpenApi();
 
@@ -31,5 +40,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Controller の [HttpGet(...)] の URL を受け付ける
+app.MapControllers();
 
 app.Run();
