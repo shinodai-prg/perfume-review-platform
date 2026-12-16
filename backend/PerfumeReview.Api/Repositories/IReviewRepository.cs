@@ -13,4 +13,8 @@ public interface IReviewRepository
 
     // 処方版が存在し、アーカイブされていないか（一般利用者に見せてよいか）
     public Task<bool> IsFragranceVersionVisibleAsync(long fragranceVersionId);
+
+    // 処方版が存在し、アーカイブされていなければ、レビューを追加する。追加できたら true
+    // アーカイブとの同時実行に備えて、処方版の行をロックしてから確かめる
+    public Task<bool> AddIfFragranceVersionVisibleAsync(Review review);
 }
