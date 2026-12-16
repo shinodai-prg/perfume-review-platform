@@ -28,4 +28,33 @@ public class ReviewRepository : IReviewRepository
     public Task<bool> IsFragranceVersionVisibleAsync(long fragranceVersionId)
         => _db.FragranceVersions
             .AnyAsync(v => v.Id == fragranceVersionId && !v.IsArchived);
+
+    // 処方版が存在し、アーカイブされていなければ、レビューを追加する
+    public async Task<bool> AddIfFragranceVersionVisibleAsync(Review review)
+    {
+        // ロックの確認から追加までを、1つのトランザクションにまとめる
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
+        // 処方版の行を FOR SHARE でロックしてから読む。
+        // アーカイブ（行の更新）はこのロックが外れるまで待たされ、
+        // 先にアーカイブが始まっていれば、こちらがその確定を待ってから読む
+        var versions = await _db.FragranceVersions
+            .FromSql($"SELECT * FROM fragrance_versions WHERE id = {review.FragranceVersionId} FOR SHARE")
+            .AsNoTracking()
+            .ToListAsync();
+
+        // 存在しない、またはアーカイブ済みなら追加しない。
+        // コミットせずにメソッドを抜けると、トランザクションはロールバックされる
+        if (versions.Count == 0 || versions[0].IsArchived)
+        {
+            return false;
+        }
+
+        _db.Reviews.Add(review);
+        await _db.SaveChangesAsync();
+
+        // コミットすると、追加が確定し、ロックが外れる
+        await transaction.CommitAsync();
+        return true;
+    }
 }
