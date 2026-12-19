@@ -22,4 +22,17 @@ public class ReviewsApiTests : IClassFixture<CustomWebApplicationFactory>
         // Assert：ステータスコードが404であることを確かめる
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task 数値でないIDのレビューを取得するとProblemDetailsの404を返す()
+    {
+        // Act：ID が abc のレビューを GET する。{id:long} に合わないので、Controller まで届かない
+        var response = await _client.GetAsync("/api/reviews/abc");
+
+        // Assert：ステータスコードが404であることを確かめる
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // Assert：本文の種類が application/problem+json であることを確かめる（本文が空なら null になる）
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
 }

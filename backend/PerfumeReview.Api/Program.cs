@@ -25,7 +25,17 @@ builder.Services.AddScoped<ReviewService>();
 
 builder.Services.AddOpenApi();
 
+// エラーの本文を Problem Details（RFC 9457）の JSON で作る部品を登録する
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+
+// 後ろで起きた例外を受け止めて、500 の Problem Details を返す。
+// 後ろで起きたことしか扱えないので、パイプラインの先頭に置く
+app.UseExceptionHandler();
+
+// 本文の空のエラー（ルートに合わない URL の404など）に、Problem Details の本文を付ける
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
