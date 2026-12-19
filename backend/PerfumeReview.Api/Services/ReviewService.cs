@@ -68,6 +68,27 @@ public class ReviewService
         return ToResponse(review);
     }
 
+    // レビューを更新する。レビューが存在しない、または処方版がアーカイブ済みなら null
+    public async Task<ReviewResponse?> UpdateAsync(long id, UpdateReviewRequest request)
+    {
+        // DTO を Repository に渡さず、更新する値だけを渡す
+        var review = await _repository.UpdateIfFragranceVersionVisibleAsync(id, request.Rating, request.Comment);
+
+        // レビューが存在しないか、処方版が見えなければ更新されない
+        if (review == null)
+        {
+            return null;
+        }
+
+        // 更新後の review には、新しい更新日時が入っている
+        return ToResponse(review);
+    }
+
+    // レビューを削除する。削除できたら true。
+    // レビューが存在しない、または処方版がアーカイブ済みなら false
+    public Task<bool> DeleteAsync(long id)
+        => _repository.DeleteIfFragranceVersionVisibleAsync(id);
+
     // エンティティを DTO に変換する
     private static ReviewResponse ToResponse(Review review)
         => new ReviewResponse(

@@ -64,4 +64,39 @@ public class ReviewsController : ControllerBase
         // 201 Created で返す。Location ヘッダーには、詳細（GetById）の URL が入る
         return CreatedAtAction(nameof(GetById), new { id = review.Id }, review);
     }
+
+    // レビューの更新（評価と本文を丸ごと置き換える）
+    [HttpPut("api/reviews/{id:long}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ReviewResponse>> Update(long id, UpdateReviewRequest request)
+    {
+        var review = await _service.UpdateAsync(id, request);
+
+        // レビューが存在しない、または処方版がアーカイブ済みなら 404
+        if (review == null)
+        {
+            return NotFound();
+        }
+
+        // 200 OK で、更新後のレビューを返す
+        return Ok(review);
+    }
+
+    // レビューの削除
+    [HttpDelete("api/reviews/{id:long}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(long id)
+    {
+        // レビューが存在しない、または処方版がアーカイブ済みなら 404
+        if (!await _service.DeleteAsync(id))
+        {
+            return NotFound();
+        }
+
+        // 204 No Content で返す。消したものは返さない
+        return NoContent();
+    }
 }
