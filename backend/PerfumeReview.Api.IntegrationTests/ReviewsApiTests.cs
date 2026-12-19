@@ -22,8 +22,23 @@ public class ReviewsApiTests : IClassFixture<CustomWebApplicationFactory>
         // Assert：ステータスコードが404であることを確かめる
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
-        // Assert：エラーコードが not_found（業務の理由ごとのコードに置き換えるまでの仮のコード）
-        Assert.Equal("not_found", await response.ReadErrorCodeAsync());
+        // Assert：エラーコードが review_not_found（Service が返した業務の理由）
+        Assert.Equal("review_not_found", await response.ReadErrorCodeAsync());
+    }
+
+    [Fact]
+    public async Task 存在しない処方版のレビュー一覧を取得すると404を返す()
+    {
+        // Arrange：DB は空なので、どの ID でも処方版は存在しない
+
+        // Act：ID が999の処方版のレビュー一覧を GET する
+        var response = await _client.GetAsync("/api/fragrance-versions/999/reviews");
+
+        // Assert：ステータスコードが404であることを確かめる
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // Assert：エラーコードが fragrance_version_not_found（Service が返した業務の理由）
+        Assert.Equal("fragrance_version_not_found", await response.ReadErrorCodeAsync());
     }
 
     [Fact]

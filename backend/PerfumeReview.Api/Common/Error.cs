@@ -1,0 +1,12 @@
+namespace PerfumeReview.Api.Common;
+
+// 失敗の種類。HTTP のステータスコードへの変換は Controller が行うので、ここでは HTTP を知らない
+public enum ErrorType
+{
+    // 対象が存在しない、または一般利用者には見せられない
+    NotFound,
+}
+
+// 想定内の失敗の理由。
+// Code はフロントエンドが読むための変えない値、Message は人が読むための説明
+public record Error(string Code, string Message, ErrorType Type);
