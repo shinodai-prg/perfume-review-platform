@@ -1,0 +1,48 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using PerfumeReview.Api.Data;
+using Testcontainers.PostgreSql;
+
+namespace PerfumeReview.Api.IntegrationTests;
+
+// テスト用に API を起動する。テストクラスごとに、使い捨ての PostgreSQL コンテナを1つ起動する
+public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    // 本番と同じ PostgreSQL 16 のコンテナ（ここではまだ起動しない）
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:16").Build();
+
+    // API を組み立てるときに呼ばれる。テスト用の設定はここで差し替える
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // 環境を Testing にする。User Secrets が読まれないので、差し替えが効かなくても開発用 DB にはつながらない
+        builder.UseEnvironment("Testing");
+
+        // 接続文字列をコンテナのものに差し替える。
+        // UseSetting は、Program.cs が Build() の前に接続文字列を読む時点で反映されている
+        builder.UseSetting("ConnectionStrings:PerfumeReview", _db.GetConnectionString());
+    }
+
+    // テストクラスの最初のテストの前に1回だけ呼ばれる
+    public async Task InitializeAsync()
+    {
+        // コンテナを起動する。Services に触れると ConfigureWebHost が呼ばれるので、必ずその前に起動する
+        await _db.StartAsync();
+
+        // AppDbContext は Scoped なので、リクエストの外ではスコープを自分で作って取り出す
+        using var scope = Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // migration を順番に全部適用する（本番と同じ手順でテーブルを作る）
+        await context.Database.MigrateAsync();
+    }
+
+    // テストクラスの最後のテストの後に1回だけ呼ばれる。
+    // 親クラスにも戻り値が ValueTask の DisposeAsync があるので、IAsyncLifetime の方は明示的に実装して区別する
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await _db.DisposeAsync();
+        await base.DisposeAsync();
+    }
+}
