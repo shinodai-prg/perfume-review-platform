@@ -25,8 +25,33 @@ builder.Services.AddScoped<ReviewService>();
 
 builder.Services.AddOpenApi();
 
-// エラーの本文を Problem Details（RFC 9457）の JSON で作る部品を登録する
-builder.Services.AddProblemDetails();
+// エラーの本文を Problem Details（RFC 9457）の JSON で作る部品を登録する。
+// 返す直前に、機械が読むためのエラーコード（code）を拡張フィールドに付ける
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        // ルートに合わない URL は、エンドポイントが見つからないまま404になる
+        var hasEndpoint = context.HttpContext.GetEndpoint() != null;
+
+        // 仕組みが出すエラーには、種類だけのコードを付ける
+        string? code = context.ProblemDetails.Status switch
+        {
+            StatusCodes.Status400BadRequest => "validation_failed",
+            StatusCodes.Status404NotFound when !hasEndpoint => "route_not_found",
+            // Controller の NotFound()。業務の理由ごとのコードに置き換えるまでの仮のコード
+            StatusCodes.Status404NotFound => "not_found",
+            StatusCodes.Status500InternalServerError => "internal_error",
+            _ => null,
+        };
+
+        // すでに code が付いていれば（業務の理由ごとのコードなど）、上書きしない
+        if (code != null)
+        {
+            context.ProblemDetails.Extensions.TryAdd("code", code);
+        }
+    };
+});
 
 var app = builder.Build();
 
