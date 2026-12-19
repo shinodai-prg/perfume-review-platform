@@ -1,8 +1,8 @@
 # ADR 0003: エラー表現
 
-> この ADR は AI（Claude Code）が書いたたたき台です。内容を確認し、Accepted にするのはユーザーです。
+> この ADR は AI（Claude Code）が書いたたたき台を、ユーザーが確認して Accepted にしたものです。
 
-- 状態: Proposed
+- 状態: Accepted
 - 日付: 2026-12-20
 
 ## コンテキスト
