@@ -39,13 +39,14 @@ builder.Services.AddProblemDetails(options =>
         {
             StatusCodes.Status400BadRequest => "validation_failed",
             StatusCodes.Status404NotFound when !hasEndpoint => "route_not_found",
-            // Controller の NotFound()。業務の理由ごとのコードに置き換えるまでの仮のコード
+            // 業務の理由を付けずに返した404（NotFound() など）。業務のエラーは、この後で Controller が上書きする
             StatusCodes.Status404NotFound => "not_found",
             StatusCodes.Status500InternalServerError => "internal_error",
             _ => null,
         };
 
-        // すでに code が付いていれば（業務の理由ごとのコードなど）、上書きしない
+        // このフックは Problem Details を作る途中で呼ばれるので、ここで付けるのは種類だけのコード。
+        // 業務の理由ごとのコードは、作った後で Controller の ToProblem が上書きする
         if (code != null)
         {
             context.ProblemDetails.Extensions.TryAdd("code", code);
