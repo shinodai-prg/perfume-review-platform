@@ -20,5 +20,5 @@
 | :--- | :--- | :--- |
 | 0001 | モノレポ構成・ブランチ戦略 | （未作成） |
 | 0002 | PostgreSQL / EF Core の採用 | [Accepted](0002-postgresql-and-efcore.md) |
-| 0003 | エラー表現 | （未作成） |
+| 0003 | エラー表現 | [Proposed](0003-error-representation.md) |
 | 0004 | ログ設計 | （未作成） |
