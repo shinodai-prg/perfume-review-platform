@@ -21,6 +21,9 @@ public class ReviewsApiTests : IClassFixture<CustomWebApplicationFactory>
 
         // Assert：ステータスコードが404であることを確かめる
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // Assert：エラーコードが not_found（業務の理由ごとのコードに置き換えるまでの仮のコード）
+        Assert.Equal("not_found", await response.ReadErrorCodeAsync());
     }
 
     [Fact]
@@ -34,5 +37,8 @@ public class ReviewsApiTests : IClassFixture<CustomWebApplicationFactory>
 
         // Assert：本文の種類が application/problem+json であることを確かめる（本文が空なら null になる）
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        // Assert：エラーコードが route_not_found（エンドポイントが見つからない404）
+        Assert.Equal("route_not_found", await response.ReadErrorCodeAsync());
     }
 }
