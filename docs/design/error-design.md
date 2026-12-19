@@ -1,0 +1,102 @@
+# エラー設計（Phase 1）
+
+## 目的
+
+API のエラーレスポンスの形と、エラーコードの一覧をまとめる。フロントエンドなど API の利用者が、エラーの種類を `code` で判別できるようにする。
+
+この文書は「今どうなっているか」を書く。「なぜこの方針にしたか」は ADR 0003 に書く（#4 の最後に作成予定）。エラーコードを追加・変更したら、この文書も更新する。
+
+## レスポンスの形
+
+すべてのエラーを Problem Details（RFC 9457）で返す。`Content-Type` は `application/problem+json`。
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "レビューが見つかりません。",
+  "traceId": "00-bf1435d7d8aeb197d1d0dfa6b817d638-1164ce4137e08fec-00",
+  "code": "review_not_found"
+}
+```
+
+| フィールド | 読む人 | 内容 |
+| :--- | :--- | :--- |
+| `status` | 機械 | HTTP のステータスコード |
+| `title` | 人 | ステータスの短い説明。言い回しは変わりうる |
+| `detail` | 人 | 業務のエラーのときだけ入る、具体的な説明。言い回しは変わりうる |
+| `traceId` | 開発者 | サーバーのログと同じ値。利用者から traceId を聞けば、ログで原因を探せる |
+| `code` | 機械 | **変えないことを約束する値。** フロントエンドは `code` を見て表示や動きを決める |
+| `errors` | 人・機械 | 入力チェックの400のときだけ入る、項目ごとのエラー |
+
+予期しない例外の500では、例外のメッセージやスタックトレースをレスポンスに含めない（サーバーのログには出す）。
+
+## エラーコード一覧
+
+書式は小文字のスネークケース。
+
+### 仕組みが出すエラー（種類だけ）
+
+原因が「何か」までは分からないので、種類だけを表す。
+
+| `code` | ステータス | 意味 |
+| :--- | :--- | :--- |
+| `validation_failed` | 400 | 入力チェックに失敗した（`errors` に項目ごとの理由が入る） |
+| `route_not_found` | 404 | どの URL にも当てはまらない（`/api/reviews/abc` のように、ルートの型に合わない場合も含む） |
+| `not_found` | 404 | 業務の理由を付けずに返された404。今の API では使っていない（念のための受け皿） |
+| `internal_error` | 500 | 予期しない例外が起きた |
+
+### 業務のエラー（理由ごと）
+
+Service が Result で返す、想定内の失敗。
+
+| `code` | ステータス | 意味 | 返す API |
+| :--- | :--- | :--- | :--- |
+| `review_not_found` | 404 | レビューが存在しない、またはレビューの処方版がアーカイブ済み（両者は区別しない） | レビューの詳細・更新・削除 |
+| `fragrance_version_not_found` | 404 | 処方版が存在しない、またはアーカイブ済み（両者は区別しない） | レビューの一覧・投稿 |
+
+## 失敗の分類
+
+| 分類 | 例 | 表し方 | レスポンス |
+| :--- | :--- | :--- | :--- |
+| 想定内の失敗（業務ルール） | レビューが無い | Service が `Result.Failure(Error)` を返す | `Error.Type` に応じたステータス、`code` は `Error.Code` |
+| 入力の誤り | rating が 1〜5 の範囲外 | データ注釈で検証し、`[ApiController]` が自動で返す | 400、`validation_failed` |
+| 想定外の失敗 | DB に接続できない | 例外 | 500、`internal_error` |
+
+`Error.Type`（失敗の種類）から HTTP のステータスコードへの対応は、Controller の `ToProblem` の1か所で決める。Service は HTTP を知らない。
+
+| `ErrorType` | ステータス |
+| :--- | :--- |
+| `NotFound` | 404 |
+
+## code を付ける仕組み
+
+`code` は2か所で付ける。
+
+| 場所 | 付けるコード | 呼ばれるとき |
+| :--- | :--- | :--- |
+| `Program.cs` の `CustomizeProblemDetails` | 仕組みが出すエラーのコード（ステータスとエンドポイントの有無から決める） | Problem Details が作られる途中。`UseStatusCodePages`、`UseExceptionHandler`、`[ApiController]` の自動の応答、`ProblemDetailsFactory` のすべてで呼ばれる |
+| `ReviewsController.ToProblem` | 業務のエラーのコード（`Error.Code`） | Service が失敗の Result を返したとき |
+
+**順番に注意する。** `CustomizeProblemDetails` は Problem Details を作る途中で呼ばれるので、業務のエラーでも先に種類だけのコード（404なら `not_found`）が付く。`ToProblem` は、作った後でインデクサー（`Extensions["code"] = ...`）で上書きする。
+
+`ControllerBase.Problem()` の `extensions` 引数は使わない。作った後で `Add` するため、`code` がすでにあると例外（`An item with the same key has already been added`）になる。
+
+## テスト
+
+統合テスト（`backend/PerfumeReview.Api.IntegrationTests`）で、ステータスコード・`Content-Type`・`code` を確かめる。
+
+| テスト | 確かめること |
+| :--- | :--- |
+| `ErrorResponseTests` | 400（`validation_failed`）、500（`internal_error`、例外のメッセージが漏れない） |
+| `ReviewsApiTests` | 404（`route_not_found`、`review_not_found`、`fragrance_version_not_found`） |
+
+500 のテストでは、`ConfigureTestServices` で `IReviewRepository` を必ず例外を投げる偽物に差し替える。
+
+## 未決事項
+
+- 409（競合）の題材をどうするか（業務ルールの追加、楽観的同時実行制御、後回しのどれか）。決まったら `ErrorType` とコードを追加する
+- 405・415 など、上の一覧にないステータスには `code` を付けていない。付けるかどうか
+- `detail` の言語（今は日本語）。多言語対応するかどうか
+- 入力チェックの400で、項目ごとのエラー（`errors`）にもコードを付けるかどうか
