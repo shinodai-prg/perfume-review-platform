@@ -1,0 +1,36 @@
+# バックエンドのビルドとテストを自動で実行する
+name: CI
+
+# main への PR と、main への push（マージしたとき）で動かす
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# GITHUB_TOKEN の権限を、コードを読むことだけに絞る
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    # Testcontainers が Docker を使うので、Docker が入っている Ubuntu で動かす
+    runs-on: ubuntu-latest
+
+    steps:
+      # リポジトリのコードを取ってくる
+      - uses: actions/checkout@v7
+
+      # global.json に書いたバージョンの .NET SDK を入れる
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # NuGet パッケージを取ってくる
+      - run: dotnet restore backend/PerfumeReview.slnx
+
+      # ビルドする（restore は済んでいるので、もう一度はしない）
+      - run: dotnet build backend/PerfumeReview.slnx --no-restore
+
+      # テストを実行する（ビルドは済んでいるので、もう一度はしない）
+      - run: dotnet test backend/PerfumeReview.slnx --no-build
