@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="PerfumeReview.Api.IntegrationTests/PerfumeReview.Api.IntegrationTests.csproj" />
   <Project Path="PerfumeReview.Api/PerfumeReview.Api.csproj" />
 </Solution>
