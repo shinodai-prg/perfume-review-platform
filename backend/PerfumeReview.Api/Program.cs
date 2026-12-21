@@ -3,8 +3,15 @@ using Microsoft.EntityFrameworkCore;
 using PerfumeReview.Api.Data;
 using PerfumeReview.Api.Repositories;
 using PerfumeReview.Api.Services;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ログを出す側を、標準のプロバイダーから Serilog に差し替える。
+// 書く側（ILogger<T>）はそのままなので、Controller や Service は変えなくてよい。
+// 設定（レベル、出力先、形式）は環境ごとに切り替えられるように、appsettings.json の "Serilog" セクションから読む
+builder.Services.AddSerilog(configuration => configuration
+    .ReadFrom.Configuration(builder.Configuration));
 
 var connectionString = builder.Configuration.GetConnectionString("PerfumeReview");
 
