@@ -9,6 +9,9 @@ namespace PerfumeReview.Api.IntegrationTests;
 // エラーレスポンスの形を確かめる統合テスト
 public class ErrorResponseTests : IClassFixture<CustomWebApplicationFactory>
 {
+    // ログの TraceId の形：小文字の16進数で32桁
+    private const string TraceIdPattern = "^[0-9a-f]{32}$";
+
     private readonly CustomWebApplicationFactory _factory;
 
     public ErrorResponseTests(CustomWebApplicationFactory factory) => _factory = factory;
@@ -38,6 +41,9 @@ public class ErrorResponseTests : IClassFixture<CustomWebApplicationFactory>
 
         // Assert：エラーコードが internal_error
         Assert.Equal("internal_error", await response.ReadErrorCodeAsync());
+
+        // Assert：traceId がログの TraceId と同じ32桁の形（お問い合わせの値でログを検索するため）
+        Assert.Matches(TraceIdPattern, await response.ReadTraceIdAsync());
     }
 
     [Fact]
@@ -58,5 +64,26 @@ public class ErrorResponseTests : IClassFixture<CustomWebApplicationFactory>
 
         // Assert：エラーコードが validation_failed
         Assert.Equal("validation_failed", await response.ReadErrorCodeAsync());
+
+        // Assert：traceId がログの TraceId と同じ32桁の形
+        Assert.Matches(TraceIdPattern, await response.ReadTraceIdAsync());
+    }
+
+    [Theory]
+    [InlineData("/api/reviews/999")] // 業務の404（Controller の ToProblem で作る）
+    [InlineData("/api/reviews/abc")] // ルートに合わない404（UseStatusCodePages で作る）
+    public async Task 見つからないときの404のtraceIdはログのTraceIdと同じ32桁の形(string url)
+    {
+        // Arrange
+        var client = _factory.CreateClient();
+
+        // Act
+        var response = await client.GetAsync(url);
+
+        // Assert：ステータスコードが404
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // Assert：traceId が32桁の16進数だけ（W3C の traceparent の形「00-…-…-00」ではない）
+        Assert.Matches(TraceIdPattern, await response.ReadTraceIdAsync());
     }
 }

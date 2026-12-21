@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using PerfumeReview.Api.Data;
 using PerfumeReview.Api.Repositories;
@@ -50,6 +51,15 @@ builder.Services.AddProblemDetails(options =>
         if (code != null)
         {
             context.ProblemDetails.Extensions.TryAdd("code", code);
+        }
+
+        // 既定の traceId は W3C の traceparent の形（00-TraceId-SpanId-フラグ）で、ログの TraceId（32桁）と形が違う。
+        // お問い合わせで受け取った値をそのままログで検索できるように、TraceId だけに上書きする。
+        // 万一 Activity が無いとき（ふつうはリクエストごとに作られている）は、既定の値をそのまま残す
+        var activity = Activity.Current;
+        if (activity != null)
+        {
+            context.ProblemDetails.Extensions["traceId"] = activity.TraceId.ToHexString();
         }
     };
 });
