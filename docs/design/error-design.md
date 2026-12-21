@@ -16,7 +16,7 @@ API のエラーレスポンスの形と、エラーコードの一覧をまと�
   "title": "Not Found",
   "status": 404,
   "detail": "レビューが見つかりません。",
-  "traceId": "00-bf1435d7d8aeb197d1d0dfa6b817d638-1164ce4137e08fec-00",
+  "traceId": "bf1435d7d8aeb197d1d0dfa6b817d638",
   "code": "review_not_found"
 }
 ```
@@ -26,7 +26,7 @@ API のエラーレスポンスの形と、エラーコードの一覧をまと�
 | `status` | 機械 | HTTP のステータスコード |
 | `title` | 人 | ステータスの短い説明。言い回しは変わりうる |
 | `detail` | 人 | 業務のエラーのときだけ入る、具体的な説明。言い回しは変わりうる |
-| `traceId` | 開発者 | サーバーのログと同じ値。利用者から traceId を聞けば、ログで原因を探せる |
+| `traceId` | 開発者 | ログの `TraceId` と同じ32桁の値。利用者から traceId を聞けば、そのままログを検索して原因を探せる。ASP.NET Core の既定は W3C の traceparent の形（`00-TraceId-SpanId-フラグ`）なので、`CustomizeProblemDetails` で TraceId だけに上書きしている（理由は [ADR 0004](../adr/0004-logging-design.md)） |
 | `code` | 機械 | **変えないことを約束する値。** フロントエンドは `code` を見て表示や動きを決める |
 | `errors` | 人・機械 | 入力チェックの400のときだけ入る、項目ごとのエラー |
 
