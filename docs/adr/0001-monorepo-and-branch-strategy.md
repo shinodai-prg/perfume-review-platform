@@ -1,8 +1,8 @@
 # ADR 0001: モノレポ構成・ブランチ戦略
 
-> この ADR は AI（Claude Code）が書いたたたき台です。ユーザーが確認して Accepted にします。
+> この ADR は AI（Claude Code）が書いたたたき台を、ユーザーが確認して Accepted にしたものです。
 
-- 状態: Proposed
+- 状態: Accepted
 - 日付: 2026-12-22
 
 ## コンテキスト
