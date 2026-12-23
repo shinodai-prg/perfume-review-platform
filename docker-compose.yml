@@ -16,7 +16,25 @@ services:
       timeout: 3s
       retries: 10
 
-  # api サービスは Phase 1（API プロジェクト作成後）に追加する
+  api:
+    build:
+      # ビルドの起点は backend/（.dockerignore もここにある）
+      context: ./backend
+      dockerfile: PerfumeReview.Api/Dockerfile
+    container_name: prp-api
+    environment:
+      # Swagger UI は Development のときだけ出す設定なので、ローカルでは Development で動かす
+      ASPNETCORE_ENVIRONMENT: Development
+      # パスワードは .env の POSTGRES_PASSWORD から差し込む（db と同じ 1か所で管理する）。
+      # コンテナ同士はサービス名で呼び合うので、Host は localhost ではなく db
+      ConnectionStrings__PerfumeReview: "Host=db;Port=5432;Database=perfume_review;Username=prp;Password=${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を設定してください（.env.example を参照）}"
+    ports:
+      # コンテナの中では 8080 で待ち受ける（.NET 8 以降の公式イメージの既定）
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      # DB が接続を受け付けられるようになってから起動する（db の healthcheck を使う）
+      db:
+        condition: service_healthy
 
 volumes:
   prp_pgdata:

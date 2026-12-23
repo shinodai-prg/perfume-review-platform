@@ -39,13 +39,36 @@ perfume-review-platform/
 
 ## セットアップ
 
-### ローカル DB
+### 1コマンドで起動する（API + DB）
 
-1. `.env.example` を `.env` にコピーし、`POSTGRES_PASSWORD` に自分で決めたパスワードを設定する。`.env` は Git に含めない
-2. Docker Desktop の起動後、リポジトリのルートで `docker compose up -d db` を実行する。DB はホストの `127.0.0.1:5432` だけで公開される（他の端末からは接続できない）
+1. `.env.example` を `.env` にコピーし、`POSTGRES_PASSWORD` に自分で決めたパスワードを設定する。`.env` は Git に含めない（パスワードは接続文字列に埋め込むため、`;` を含めない）
+2. Docker Desktop の起動後、リポジトリのルートで `docker compose up -d --build` を実行する
+3. ブラウザで http://localhost:8080/swagger を開く
+
+API は開発環境（Development）として起動し、起動時に次のことを自動で行う。本番ではどちらも行わない。
+
+- 未適用のマイグレーションを適用する
+- DB が空なら、レビューを試すためのサンプルのマスタデータ（ブランド・香水・濃度・処方版）を入れる。新しい DB では処方版の ID は `1` と `2` になる
+
+API と DB は、ホストの `127.0.0.1`（API は `8080`、DB は `5432`）だけで公開される（他の端末からは接続できない）。
+
+### API をコンテナの外で動かす（デバッグ用）
+
+1. `docker compose up -d db` で DB だけを起動する
+2. 接続文字列を User Secrets に設定する（初回だけ）
+
+   ```sh
+   dotnet user-secrets set "ConnectionStrings:PerfumeReview" "Host=localhost;Port=5432;Database=perfume_review;Username=prp;Password=<.env のパスワード>" --project backend/PerfumeReview.Api
+   ```
+
+3. `dotnet run --project backend/PerfumeReview.Api` で起動し、http://localhost:5222/swagger を開く
+
+### テスト
+
+`dotnet test backend/PerfumeReview.slnx` で実行する。統合テストは Testcontainers でテスト用の PostgreSQL を起動するので、Docker Desktop の起動が必要。
+
+### DB に接続する
 
 DBeaver の PostgreSQL 接続には、ホスト `127.0.0.1`、ポート `5432`、データベース `perfume_review`、ユーザー `prp`、`.env` に設定したパスワードを指定する。
 
-`POSTGRES_PASSWORD` は、DB のデータが空のときの初回起動時だけ反映される。作成済みのボリュームがある場合、`.env` を変えても既存 DB のパスワードは変わらない。既存 DB のパスワードを変えるときは、`docker compose exec db psql -U prp -d perfume_review` で接続し、`\password prp` を実行する。
-
-その他のセットアップは Phase 1 で記載予定。
+`POSTGRES_PASSWORD` は、DB のデータが空のときの初回起動時だけ反映される。作成済みのボリュームがある場合、`.env` を変えても既存 DB のパスワードは変わらない（API は `.env` の新しいパスワードで接続しようとして失敗する）。既存 DB のパスワードを変えるときは、`docker compose exec db psql -U prp -d perfume_review` で接続し、`\password prp` を実行する。
