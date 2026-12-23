@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using PerfumeReview.Api.Common;
 using PerfumeReview.Api.Dtos;
 using PerfumeReview.Api.Services;
 
@@ -25,7 +24,7 @@ public class ReviewsController : ControllerBase
         // 処方版が存在しない・アーカイブ済みなら 404
         if (!result.IsSuccess)
         {
-            return ToProblem(result.Error);
+            return this.ToProblem(result.Error);
         }
 
         return Ok(result.Value);
@@ -42,7 +41,7 @@ public class ReviewsController : ControllerBase
         // レビューが存在しない、または処方版がアーカイブ済みなら 404
         if (!result.IsSuccess)
         {
-            return ToProblem(result.Error);
+            return this.ToProblem(result.Error);
         }
 
         return Ok(result.Value);
@@ -60,7 +59,7 @@ public class ReviewsController : ControllerBase
         // 処方版が存在しない・アーカイブ済みなら 404
         if (!result.IsSuccess)
         {
-            return ToProblem(result.Error);
+            return this.ToProblem(result.Error);
         }
 
         // 201 Created で返す。Location ヘッダーには、詳細（GetById）の URL が入る。
@@ -81,7 +80,7 @@ public class ReviewsController : ControllerBase
         // レビューが存在しない、または処方版がアーカイブ済みなら 404
         if (!result.IsSuccess)
         {
-            return ToProblem(result.Error);
+            return this.ToProblem(result.Error);
         }
 
         // 200 OK で、更新後のレビューを返す
@@ -99,32 +98,10 @@ public class ReviewsController : ControllerBase
         // レビューが存在しない、または処方版がアーカイブ済みなら 404
         if (!result.IsSuccess)
         {
-            return ToProblem(result.Error);
+            return this.ToProblem(result.Error);
         }
 
         // 204 No Content で返す。消したものは返さない
         return NoContent();
-    }
-
-    // 想定内の失敗を、Problem Details のレスポンスに変換する。
-    // 失敗の種類 → HTTP のステータスコードの対応は、ここ1か所で決める
-    private ObjectResult ToProblem(Error error)
-    {
-        var statusCode = error.Type switch
-        {
-            ErrorType.NotFound => StatusCodes.Status404NotFound,
-            // 種類を増やしたのに対応を書き忘れたら、想定外の失敗として例外にする（500になる）
-            _ => throw new ArgumentOutOfRangeException(nameof(error), error.Type, "HTTP のステータスコードへの対応がない ErrorType です。"),
-        };
-
-        // detail には人が読むための説明を入れる。
-        // 作る途中で CustomizeProblemDetails が呼ばれ、種類だけのコードが先に付く
-        var problem = ProblemDetailsFactory.CreateProblemDetails(HttpContext, statusCode: statusCode, detail: error.Message);
-
-        // 業務の理由ごとのコードで上書きする。
-        // Problem() の extensions 引数は後から Add するので、同じキーがあると例外になる
-        problem.Extensions["code"] = error.Code;
-
-        return new ObjectResult(problem) { StatusCode = statusCode };
     }
 }
