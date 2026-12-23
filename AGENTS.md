@@ -39,10 +39,12 @@
 
 ## よく使うコマンド（リポジトリのルートで実行）
 
-- DB 起動: `docker compose up -d db`
+- API + DB をコンテナで起動: `docker compose up -d --build`（http://localhost:8080/swagger）
+- DB だけ起動: `docker compose up -d db`
 - ビルド: `dotnet build backend/PerfumeReview.slnx`
-- API 起動: `dotnet run --project backend/PerfumeReview.Api`（http://localhost:5222）
-- テスト: `dotnet test backend/PerfumeReview.slnx`（テストプロジェクト追加後）
+- API をコンテナの外で起動: `dotnet run --project backend/PerfumeReview.Api`（http://localhost:5222）
+- テスト: `dotnet test backend/PerfumeReview.slnx`
+- 開発環境（Development）では、起動時にマイグレーションの適用とサンプルのマスタデータ投入を行う
 
 ## ADR の書き方
 
