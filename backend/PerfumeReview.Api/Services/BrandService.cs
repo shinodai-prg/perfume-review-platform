@@ -27,13 +27,18 @@ public class BrandService
         return Result<BrandResponse>.Success(ToResponse(brand));
     }
 
-    // ブランドを登録する。名前は比較用に変換せず、入力されたまま保存する（表記ゆれの判定は DB の一意インデックスが行う）
+    // ブランドを登録する。同じ名前のブランドがすでにあれば BrandNameDuplicated。
+    // 名前は比較用に変換せず、入力されたまま保存する（表記ゆれの判定は DB の一意インデックスが行う）
     public async Task<Result<BrandResponse>> CreateAsync(CreateBrandRequest request)
     {
         // 受け取った内容から、保存するエンティティを作る（ID は設定しない）
         var brand = new Brand { Name = request.Name };
 
-        await _repository.AddAsync(brand);
+        // 同じ名前があれば追加されない
+        if (!await _repository.AddIfNameNotDuplicatedAsync(brand))
+        {
+            return Result<BrandResponse>.Failure(BrandErrors.BrandNameDuplicated);
+        }
 
         // 追加後の brand には、DB が振った ID が入っている
         return Result<BrandResponse>.Success(ToResponse(brand));

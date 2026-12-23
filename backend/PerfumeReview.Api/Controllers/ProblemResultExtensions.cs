@@ -12,6 +12,7 @@ public static class ProblemResultExtensions
         var statusCode = error.Type switch
         {
             ErrorType.NotFound => StatusCodes.Status404NotFound,
+            ErrorType.Conflict => StatusCodes.Status409Conflict,
             // 種類を増やしたのに対応を書き忘れたら、想定外の失敗として例外にする（500になる）
             _ => throw new ArgumentOutOfRangeException(nameof(error), error.Type, "HTTP のステータスコードへの対応がない ErrorType です。"),
         };

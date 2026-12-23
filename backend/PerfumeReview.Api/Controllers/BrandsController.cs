@@ -33,11 +33,12 @@ public class BrandsController : ControllerBase
     [HttpPost("api/brands")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<BrandResponse>> Create(CreateBrandRequest request)
     {
         var result = await _service.CreateAsync(request);
 
-        // 今は失敗を返さない。表記ゆれの重複（409）は次の PR で足す
+        // 同じ名前（表記ゆれを含む）のブランドがすでにあれば 409
         if (!result.IsSuccess)
         {
             return this.ToProblem(result.Error);
