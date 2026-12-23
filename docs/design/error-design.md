@@ -55,6 +55,7 @@ Service が Result で返す、想定内の失敗。
 | :--- | :--- | :--- | :--- |
 | `review_not_found` | 404 | レビューが存在しない、またはレビューの処方版がアーカイブ済み（両者は区別しない） | レビューの詳細・更新・削除 |
 | `fragrance_version_not_found` | 404 | 処方版が存在しない、またはアーカイブ済み（両者は区別しない） | レビューの一覧・投稿 |
+| `brand_not_found` | 404 | ブランドが存在しない | ブランドの詳細 |
 
 ## 失敗の分類
 
@@ -64,7 +65,7 @@ Service が Result で返す、想定内の失敗。
 | 入力の誤り | rating が 1〜5 の範囲外 | データ注釈で検証し、`[ApiController]` が自動で返す | 400、`validation_failed` |
 | 想定外の失敗 | DB に接続できない | 例外 | 500、`internal_error` |
 
-`Error.Type`（失敗の種類）から HTTP のステータスコードへの対応は、Controller の `ToProblem` の1か所で決める。Service は HTTP を知らない。
+`Error.Type`（失敗の種類）から HTTP のステータスコードへの対応は、Controller 共通の拡張メソッド `ToProblem`（`Controllers/ProblemResultExtensions.cs`）の1か所で決める。Service は HTTP を知らない。
 
 | `ErrorType` | ステータス |
 | :--- | :--- |
@@ -77,7 +78,7 @@ Service が Result で返す、想定内の失敗。
 | 場所 | 付けるコード | 呼ばれるとき |
 | :--- | :--- | :--- |
 | `Program.cs` の `CustomizeProblemDetails` | 仕組みが出すエラーのコード（ステータスとエンドポイントの有無から決める） | Problem Details が作られる途中。`UseStatusCodePages`、`UseExceptionHandler`、`[ApiController]` の自動の応答、`ProblemDetailsFactory` のすべてで呼ばれる |
-| `ReviewsController.ToProblem` | 業務のエラーのコード（`Error.Code`） | Service が失敗の Result を返したとき |
+| `ProblemResultExtensions.ToProblem`（各 Controller から `this.ToProblem(...)` で呼ぶ） | 業務のエラーのコード（`Error.Code`） | Service が失敗の Result を返したとき |
 
 **順番に注意する。** `CustomizeProblemDetails` は Problem Details を作る途中で呼ばれるので、業務のエラーでも先に種類だけのコード（404なら `not_found`）が付く。`ToProblem` は、作った後でインデクサー（`Extensions["code"] = ...`）で上書きする。
 
@@ -91,6 +92,7 @@ Service が Result で返す、想定内の失敗。
 | :--- | :--- |
 | `ErrorResponseTests` | 400（`validation_failed`）、500（`internal_error`、例外のメッセージが漏れない） |
 | `ReviewsApiTests` | 404（`route_not_found`、`review_not_found`、`fragrance_version_not_found`） |
+| `BrandsApiTests` | 201（Location から取得できる）、400（`validation_failed`）、404（`brand_not_found`） |
 
 500 のテストでは、`ConfigureTestServices` で `IReviewRepository` を必ず例外を投げる偽物に差し替える。
 

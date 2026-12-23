@@ -42,6 +42,10 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
 builder.Services.AddScoped<ReviewService>();
 
+// ブランドの Repository と Service（寿命はレビューと同じ）
+builder.Services.AddScoped<IBrandRepository, BrandRepository>();
+builder.Services.AddScoped<BrandService>();
+
 builder.Services.AddOpenApi();
 
 // エラーの本文を Problem Details（RFC 9457）の JSON で作る部品を登録する。
