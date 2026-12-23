@@ -56,6 +56,7 @@ Service が Result で返す、想定内の失敗。
 | `review_not_found` | 404 | レビューが存在しない、またはレビューの処方版がアーカイブ済み（両者は区別しない） | レビューの詳細・更新・削除 |
 | `fragrance_version_not_found` | 404 | 処方版が存在しない、またはアーカイブ済み（両者は区別しない） | レビューの一覧・投稿 |
 | `brand_not_found` | 404 | ブランドが存在しない | ブランドの詳細 |
+| `brand_name_duplicated` | 409 | 同じ名前のブランドがすでにある（大文字小文字と、前後・連続した空白の違いは同じ名前とみなす） | ブランドの登録 |
 
 ## 失敗の分類
 
@@ -63,6 +64,7 @@ Service が Result で返す、想定内の失敗。
 | :--- | :--- | :--- | :--- |
 | 想定内の失敗（業務ルール） | レビューが無い | Service が `Result.Failure(Error)` を返す | `Error.Type` に応じたステータス、`code` は `Error.Code` |
 | 入力の誤り | rating が 1〜5 の範囲外 | データ注釈で検証し、`[ApiController]` が自動で返す | 400、`validation_failed` |
+| 想定内の失敗（DB の一意制約） | 表記ゆれを含めて同じブランド名 | Repository が一意制約違反の例外を捕まえて `false` を返し、Service が `Result.Failure(Error)` を返す | 409、`code` は `Error.Code` |
 | 想定外の失敗 | DB に接続できない | 例外 | 500、`internal_error` |
 
 `Error.Type`（失敗の種類）から HTTP のステータスコードへの対応は、Controller 共通の拡張メソッド `ToProblem`（`Controllers/ProblemResultExtensions.cs`）の1か所で決める。Service は HTTP を知らない。
@@ -70,6 +72,7 @@ Service が Result で返す、想定内の失敗。
 | `ErrorType` | ステータス |
 | :--- | :--- |
 | `NotFound` | 404 |
+| `Conflict` | 409 |
 
 ## code を付ける仕組み
 
@@ -92,13 +95,12 @@ Service が Result で返す、想定内の失敗。
 | :--- | :--- |
 | `ErrorResponseTests` | 400（`validation_failed`）、500（`internal_error`、例外のメッセージが漏れない） |
 | `ReviewsApiTests` | 404（`route_not_found`、`review_not_found`、`fragrance_version_not_found`） |
-| `BrandsApiTests` | 201（Location から取得できる）、400（`validation_failed`）、404（`brand_not_found`） |
+| `BrandsApiTests` | 201（Location から取得できる）、400（`validation_failed`）、404（`brand_not_found`）、409（`brand_name_duplicated`。表記ゆれ4通りと、同時に2件登録した場合） |
 
 500 のテストでは、`ConfigureTestServices` で `IReviewRepository` を必ず例外を投げる偽物に差し替える。
 
 ## 未決事項
 
-- 409（競合）は後回しにした。方針は「`ErrorType.Conflict` を追加して409に対応させる」。ブランドの登録 API で、表記ゆれの重複を防ぐ式インデックスに当たったときに実装する予定
 - 405・415 など、上の一覧にないステータスには `code` を付けていない。付けるかどうか
 - `detail` の言語（今は日本語）。多言語対応するかどうか
 - 入力チェックの400で、項目ごとのエラー（`errors`）にもコードを付けるかどうか
