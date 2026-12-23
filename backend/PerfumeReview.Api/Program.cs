@@ -21,8 +21,19 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<AppDbContext>(options =>
+{
     options.UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention());
+            .UseSnakeCaseNamingConvention();
+
+    // 開発環境だけ、マイグレーションの適用後に、レビューを試すためのマスタデータを入れる。
+    // テスト（Testing 環境）は各テストが自分でデータを用意するので、ここでは入れない
+    if (builder.Environment.IsDevelopment())
+    {
+        options.UseSeeding((context, _) => DevelopmentDataSeeder.Seed(context))
+               .UseAsyncSeeding((context, _, cancellationToken) =>
+                   DevelopmentDataSeeder.SeedAsync(context, cancellationToken));
+    }
+});
 
 // Controller を使えるようにする
 builder.Services.AddControllers();
@@ -72,6 +83,16 @@ builder.Services.AddProblemDetails(options =>
 });
 
 var app = builder.Build();
+
+// 開発環境だけ、起動時に未適用のマイグレーションを適用する（docker compose up の1コマンドでテーブルまでそろえるため）。
+// 本番では複数台が同時に適用したり、アプリに強い DB 権限が要ったりするので使わない（本番の適用方法は M9 で決める）
+if (app.Environment.IsDevelopment())
+{
+    // AppDbContext はリクエストごとの寿命（Scoped）なので、リクエストの外では自分でスコープを作って取り出す
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
 
 // 後ろで起きた例外を受け止めて、500 の Problem Details を返す。
 // 後ろで起きたことしか扱えないので、パイプラインの先頭に置く
