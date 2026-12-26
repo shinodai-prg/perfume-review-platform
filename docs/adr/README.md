@@ -22,3 +22,4 @@
 | 0002 | PostgreSQL / EF Core の採用 | [Accepted](0002-postgresql-and-efcore.md) |
 | 0003 | エラー表現 | [Accepted](0003-error-representation.md) |
 | 0004 | ログ設計 | [Accepted](0004-logging-design.md) |
+| 0005 | 認証方式 | [Proposed](0005-authentication-method.md) |
