@@ -340,6 +340,23 @@ EF Core は、必須の外部キー（null を許さない FK プロパティ）
 - 空白の判定（`\S`）は、PostgreSQL の正規表現の空白文字に従う。全角スペース（U+3000）が空白として扱われるかは DB のロケールに依存する。ロケールが `en_US.utf8`（libc）の環境で、全角スペースだけの値が拒否されることを確認した。API の入力チェック（`[Required]`）も、空文字・半角スペース・全角スペース・改行・タブだけの値を 400 で拒否し、DB の判定とずれないことを確認した
 - 空白の判定は、名前の比較（重複判定）の正規化（`lower(btrim(regexp_replace(...)))`）とは目的が違う。値を変換せず、空白以外の文字があるかだけを見る
 
+### users
+
+Phase 2（Issue #49）で追加する。認証方式の判断は [ADR 0005](../adr/0005-authentication-method.md) を参照。
+
+| カラム | 型 | 制約 | 意図 |
+| :--- | :--- | :--- | :--- |
+| id | bigint | PK, IDENTITY | fragrances と同じ方針 |
+| email | text | NOT NULL | ログイン ID。入力されたまま保存する。一意インデックス `ux_users_email_normalized`（`lower(email)`）で、**大文字小文字の違いだけ**を同じとみなして重複を禁止する |
+| password_hash | text | NOT NULL | `PasswordHasher<T>` が返す文字列。方式の印・繰り返しの回数・ソルト・ハッシュが1つの値に入っているので、ソルトの列は持たない。平文のパスワードはどこにも保存しない |
+| display_name | text | NOT NULL, CHECK（空白だけを拒否） | レビューに表示する名前。`ck_users_display_name_not_blank`（`display_name ~ '\S'`）。**一意にしない**（ログイン ID はメールアドレスで見分けるため） |
+| created_at / updated_at | timestamptz | NOT NULL | ほかのテーブルと同じ |
+
+- メールアドレスの比較は、ブランド名などの「名前の比較」と違い、空白の正規化はしない（`lower(email)` だけ）
+- Gmail の「`.` を無視する」「`+` 以降を無視する」といった、メールサービスごとのルールは扱わない。ほかのサービスでは別のアドレスになるため
+- ロール（管理者かどうか）の列は、ロール別の認可を扱う Issue で追加する
+- レビューの `reviewer_name` を `user_id` に置き換えるのは、Issue #49 の対象外
+
 ## 制約の実装方法の整理
 
 | 守りたいルール | 実装方法の検討 |

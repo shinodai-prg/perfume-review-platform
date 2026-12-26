@@ -57,6 +57,7 @@ Service が Result で返す、想定内の失敗。
 | `fragrance_version_not_found` | 404 | 処方版が存在しない、またはアーカイブ済み（両者は区別しない） | レビューの一覧・投稿 |
 | `brand_not_found` | 404 | ブランドが存在しない | ブランドの詳細 |
 | `brand_name_duplicated` | 409 | 同じ名前のブランドがすでにある（大文字小文字と、前後・連続した空白の違いは同じ名前とみなす） | ブランドの登録 |
+| `user_email_duplicated` | 409 | 同じメールアドレスのユーザーがすでにいる（大文字小文字の違いは同じとみなす）。登録済みかどうかが外から分かる点は、ADR 0005 で分かったうえで選んだ | ユーザー登録 |
 
 ## 失敗の分類
 
@@ -96,6 +97,7 @@ Service が Result で返す、想定内の失敗。
 | `ErrorResponseTests` | 400（`validation_failed`）、500（`internal_error`、例外のメッセージが漏れない） |
 | `ReviewsApiTests` | 404（`route_not_found`、`review_not_found`、`fragrance_version_not_found`） |
 | `BrandsApiTests` | 201（Location から取得できる）、400（`validation_failed`）、404（`brand_not_found`）、409（`brand_name_duplicated`。表記ゆれ4通りと、同時に2件登録した場合） |
+| `AuthApiTests` | 201（本文にパスワードを含めない）、400（`validation_failed`。メールアドレスの形、空の項目、パスワードの長さ）、409（`user_email_duplicated`。大文字小文字の違い3通りと、同時に2件登録した場合） |
 
 500 のテストでは、`ConfigureTestServices` で `IReviewRepository` を必ず例外を投げる偽物に差し替える。
 
