@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PerfumeReview.Api.Data;
+using PerfumeReview.Api.Domain;
 using PerfumeReview.Api.Repositories;
 using PerfumeReview.Api.Services;
 using Serilog;
@@ -45,6 +47,14 @@ builder.Services.AddScoped<ReviewService>();
 // ブランドの Repository と Service（寿命はレビューと同じ）
 builder.Services.AddScoped<IBrandRepository, BrandRepository>();
 builder.Services.AddScoped<BrandService>();
+
+// ユーザーの Repository と Service（寿命はレビューと同じ）
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<UserService>();
+
+// パスワードのハッシュ化の方式（ADR0005）。Service は IPasswordHasher<User> だけを知っているので、
+// 別の方式（Argon2 など）に乗り換えるときは、ここの実装のクラスを差し替える
+builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
 builder.Services.AddOpenApi();
 
