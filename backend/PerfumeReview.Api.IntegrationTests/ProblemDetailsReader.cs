@@ -13,6 +13,10 @@ public static class ProblemDetailsReader
     public static Task<string?> ReadTraceIdAsync(this HttpResponseMessage response) =>
         response.ReadStringPropertyAsync("traceId");
 
+    // 本文の JSON から、人が読むための説明 detail を読む。無ければ null
+    public static Task<string?> ReadDetailAsync(this HttpResponseMessage response) =>
+        response.ReadStringPropertyAsync("detail");
+
     private static async Task<string?> ReadStringPropertyAsync(this HttpResponseMessage response, string name)
     {
         var body = await response.Content.ReadAsStringAsync();

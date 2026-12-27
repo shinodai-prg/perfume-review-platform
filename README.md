@@ -42,6 +42,7 @@ perfume-review-platform/
 ### 1コマンドで起動する（API + DB）
 
 1. `.env.example` を `.env` にコピーし、`POSTGRES_PASSWORD` に自分で決めたパスワードを設定する。`.env` は Git に含めない（パスワードは接続文字列に埋め込むため、`;` を含めない）
+   - `JWT_SIGNING_KEY` には、JWT の署名の鍵として `openssl rand -base64 48` の出力を設定する（32バイト以上のランダムな値。無い・短いと API が起動しない）
 2. Docker Desktop の起動後、リポジトリのルートで `docker compose up -d --build` を実行する
 3. ブラウザで http://localhost:8080/swagger を開く
 
@@ -61,7 +62,13 @@ API と DB は、ホストの `127.0.0.1`（API は `8080`、DB は `5432`）だ
    dotnet user-secrets set "ConnectionStrings:PerfumeReview" "Host=localhost;Port=5432;Database=perfume_review;Username=prp;Password=<.env のパスワード>" --project backend/PerfumeReview.Api
    ```
 
-3. `dotnet run --project backend/PerfumeReview.Api` で起動し、http://localhost:5222/swagger を開く
+3. JWT の署名の鍵を User Secrets に設定する（初回だけ）
+
+   ```sh
+   dotnet user-secrets set "Jwt:SigningKey" "$(openssl rand -base64 48)" --project backend/PerfumeReview.Api
+   ```
+
+4. `dotnet run --project backend/PerfumeReview.Api` で起動し、http://localhost:5222/swagger を開く
 
 ### テスト
 
