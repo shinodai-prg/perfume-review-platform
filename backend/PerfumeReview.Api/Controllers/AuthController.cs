@@ -31,4 +31,22 @@ public class AuthController : ControllerBase
         // 201 Created で返す。ほかの人の情報（メールアドレス）を返す取得 API は作らないので、Location ヘッダーは付けない
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
+
+    // ログイン。成功したら Access Token を返す
+    [HttpPost("api/auth/login")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
+    {
+        var result = await _service.LoginAsync(request);
+
+        // メールアドレスかパスワードが違えば 401（どちらが違ったかは区別しない）
+        if (!result.IsSuccess)
+        {
+            return this.ToProblem(result.Error);
+        }
+
+        return Ok(result.Value);
+    }
 }

@@ -28,6 +28,8 @@ services:
       # パスワードは .env の POSTGRES_PASSWORD から差し込む（db と同じ 1か所で管理する）。
       # コンテナ同士はサービス名で呼び合うので、Host は localhost ではなく db
       ConnectionStrings__PerfumeReview: "Host=db;Port=5432;Database=perfume_review;Username=prp;Password=${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を設定してください（.env.example を参照）}"
+      # JWT の署名の鍵（ADR0005）。秘密なので、.env の JWT_SIGNING_KEY から差し込む
+      Jwt__SigningKey: "${JWT_SIGNING_KEY:?.env に JWT_SIGNING_KEY を設定してください（.env.example を参照）}"
     ports:
       # コンテナの中では 8080 で待ち受ける（.NET 8 以降の公式イメージの既定）
       - "127.0.0.1:8080:8080"

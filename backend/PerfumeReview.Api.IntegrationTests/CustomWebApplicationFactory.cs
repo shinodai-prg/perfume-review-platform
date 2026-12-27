@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     // 本番と同じ PostgreSQL 16 のコンテナ（ここではまだ起動しない）
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:16").Build();
 
+    // テスト用の JWT の署名の鍵。テストクラスごとにランダムに作る（テストでトークンを自分で作るときにも使う）
+    public string JwtSigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
     // API を組み立てるときに呼ばれる。テスト用の設定はここで差し替える
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -22,6 +26,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
         // 接続文字列をコンテナのものに差し替える。
         // UseSetting は、Program.cs が Build() の前に接続文字列を読む時点で反映されている
         builder.UseSetting("ConnectionStrings:PerfumeReview", _db.GetConnectionString());
+
+        // JWT の署名の鍵も、接続文字列と同じく Build() の前に読まれるので UseSetting で渡す
+        builder.UseSetting("Jwt:SigningKey", JwtSigningKey);
     }
 
     // テストクラスの最初のテストの前に1回だけ呼ばれる

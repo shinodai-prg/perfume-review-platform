@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using PerfumeReview.Api.Auth;
 using PerfumeReview.Api.Data;
 using PerfumeReview.Api.Domain;
 using PerfumeReview.Api.Repositories;
@@ -56,6 +60,51 @@ builder.Services.AddScoped<UserService>();
 // 別の方式（Argon2 など）に乗り換えるときは、ここの実装のクラスを差し替える
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
+// JWT の設定（ADR0005）。署名の鍵は秘密なので、appsettings.json ではなく User Secrets / 環境変数から渡す。
+// 接続文字列と同じく Build() の前に読むので、テストは UseSetting で差し替える
+var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
+
+// 鍵が無い・短いまま起動すると、推測しやすい鍵で署名することになるので、起動を止める
+if (Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < JwtOptions.MinSigningKeyBytes)
+{
+    throw new InvalidOperationException(
+        $"JWT の署名の鍵 'Jwt:SigningKey' が設定されていないか、{JwtOptions.MinSigningKeyBytes}バイトより短いです。");
+}
+
+builder.Services.Configure<JwtOptions>(jwtSection);
+
+// 今の時刻を取る部品。Access Token の発行時刻と有効期限に使う
+builder.Services.AddSingleton(TimeProvider.System);
+
+// Access Token の発行（状態を持たないので、アプリ全体で1つ）
+builder.Services.AddSingleton<AccessTokenIssuer>();
+
+// リクエストの Authorization: Bearer <トークン> を検証して、ログインしている人（ClaimsPrincipal）を作る
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // クレームの名前を、.NET 独自の長い名前（ClaimTypes.NameIdentifier など）に置き換えない。
+        // sub を sub のまま読めるようにする
+        options.MapInboundClaims = false;
+
+        // トークンの検証のルール。発行する側（AccessTokenIssuer）と同じ値で確かめる
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwtOptions.Issuer,
+            ValidAudience = jwtOptions.Audience,
+            // 鍵は AccessTokenIssuer と同じく UTF-8 でバイトにする（変換が違うと、正しいトークンも通らない）
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            // HS256 以外の alg のトークンは拒否する（alg: none の署名なしのトークンを通さないため）
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            // 時計のずれを許す幅。既定の5分だと、15分の期限のトークンが20分使えてしまうので、30秒にする（ADR0005）
+            ClockSkew = TimeSpan.FromSeconds(30),
+        };
+    });
+
+// [Authorize] で、ログインしている人だけに API を使わせる
+builder.Services.AddAuthorization();
+
 builder.Services.AddOpenApi();
 
 // エラーの本文を Problem Details（RFC 9457）の JSON で作る部品を登録する。
@@ -71,6 +120,8 @@ builder.Services.AddProblemDetails(options =>
         string? code = context.ProblemDetails.Status switch
         {
             StatusCodes.Status400BadRequest => "validation_failed",
+            // トークンが無い・正しくないときの401（[Authorize] が返す）。ログインの失敗は、この後で Controller が上書きする
+            StatusCodes.Status401Unauthorized => "unauthorized",
             StatusCodes.Status404NotFound when !hasEndpoint => "route_not_found",
             // 業務の理由を付けずに返した404（NotFound() など）。業務のエラーは、この後で Controller が上書きする
             StatusCodes.Status404NotFound => "not_found",
@@ -128,6 +179,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// トークンを検証して、ログインしている人を決める → その人に API を使わせてよいかを決める（この順番で置く）
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Controller の [HttpGet(...)] の URL を受け付ける
 app.MapControllers();
