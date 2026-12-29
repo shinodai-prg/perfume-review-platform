@@ -4,7 +4,7 @@ using PerfumeReview.Api.Services;
 
 namespace PerfumeReview.Api.Controllers;
 
-// 登録・ログイン・トークンの更新の API。HTTP の入出力だけを担当し、業務ルールは UserService に任せる
+// 登録・ログイン・トークンの更新・ログアウトの API。HTTP の入出力だけを担当し、業務ルールは UserService に任せる
 [ApiController]
 public class AuthController : ControllerBase
 {
@@ -66,5 +66,18 @@ public class AuthController : ControllerBase
         }
 
         return Ok(result.Value);
+    }
+
+    // ログアウト。Refresh Token の系列を止める（ADR0006）。
+    // Access Token の期限が切れていてもログアウトできるように、[Authorize] は付けない（Refresh Token そのものが本人の証明）
+    [HttpPost("api/auth/logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Logout(LogoutRequest request)
+    {
+        await _service.LogoutAsync(request);
+
+        // 見つからないトークンや、ログアウト済みのトークンでも 204（RFC7009 2.2 と同じ考え方）
+        return NoContent();
     }
 }

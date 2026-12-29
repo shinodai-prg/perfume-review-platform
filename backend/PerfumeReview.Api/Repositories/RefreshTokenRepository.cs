@@ -52,4 +52,14 @@ public class RefreshTokenRepository : IRefreshTokenRepository
         used.RevokedAt = revokedAt;
         return true;
     }
+
+    // 系列のうち、まだ使える Refresh Token をすべて使えなくする。
+    // すでに使えなくなっている行は、いつ使われたかの記録を残すために書き換えない。
+    // UPDATE 文1本だけなので、トランザクションは要らない（1本の SQL は、全部変わるか何も変わらないかのどちらか）
+    public async Task RevokeFamilyAsync(Guid familyId, DateTime revokedAt)
+    {
+        await _db.RefreshTokens
+            .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, (DateTime?)revokedAt));
+    }
 }

@@ -375,7 +375,7 @@ Phase 2（Issue #52）で追加する。トークンの設計の判断は [ADR 0
 - **系列の有効期限は、系列のテーブルを分けずに各行に写す。** 同じ値が何行にも並ぶが、あとから変わらない値なので、1か所を直したら他とずれるという問題が起きない。別のテーブルにすると、確かめるたびに JOIN が要る
 - **`updated_at` は持たず、`IHasTimestamps` も実装しない。** 期限の計算と同じ時刻にそろえるため、`created_at` は Service が `TimeProvider` の時刻で入れる。行が変わるのは `revoked_at` を入れるときだけで、その日時は `revoked_at` 自身に残る
 - **使えなくするときは、`UPDATE ... WHERE id = @id AND revoked_at IS NULL` で書き換える。** 同じトークンで同時に更新されても、先に `UPDATE` した方だけが1行を書き換え、後の方は0行になる（後の方は先のコミットを待ってから条件を確かめ直す。Read Committed）。先に読んで「まだ使える」と確かめるだけだと、両方が確かめた後に両方が更新して、使える行が2つできてしまう。使えなくするのと新しい行の追加は、1つのトランザクションで行う
-- `family_id` のインデックス `ix_refresh_tokens_family_id` は、同じ系列をまとめて止めるため（PR 2）。`user_id` のインデックス `ix_refresh_tokens_user_id` は、EF Core が FK に自動で作る
+- `family_id` のインデックス `ix_refresh_tokens_family_id` は、同じ系列をまとめて止めるため（使い回しの検知とログアウト）。`user_id` のインデックス `ix_refresh_tokens_user_id` は、EF Core が FK に自動で作る
 - 有効期限が切れた行は、今は消さない（ADR 0006）。消すときは、系列ごと期限が切れた行（`family_expires_at` を過ぎた行）だけを消す
 
 ## 制約の実装方法の整理
