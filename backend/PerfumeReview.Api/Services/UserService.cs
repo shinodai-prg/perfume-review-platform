@@ -111,7 +111,8 @@ public class UserService
     }
 
     // Refresh Token を確かめて、新しい Access Token と Refresh Token を返す（ローテーション。ADR0006）。
-    // 見つからない・使えなくなっている・期限が切れているときは InvalidRefreshToken
+    // 見つからない・使えなくなっている・期限が切れているときは InvalidRefreshToken。
+    // 使用済みのトークンが届いたら、盗まれたとみなしてその系列をまとめて止める（使い回しの検知）
     public async Task<Result<TokenResponse>> RefreshAsync(RefreshRequest request)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -119,8 +120,24 @@ public class UserService
         // DB にはハッシュしか無いので、届いたトークンも同じ方法でハッシュにしてから探す
         var used = await _refreshTokenRepository.FindByHashAsync(_refreshTokenGenerator.Hash(request.RefreshToken));
 
-        // 使い回しの検知は PR2 で足す。今は、使えなくなっているトークンもただの InvalidRefreshToken にする
-        if (used == null || used.RevokedAt != null || used.ExpiresAt <= now)
+        // 3つの失敗は、どれも同じ InvalidRefreshToken で返す。
+        // 理由をクライアントに教えると、攻撃者に「使い回しがばれた」と知らせてしまうため
+        if (used == null)
+        {
+            return Result<TokenResponse>.Failure(UserErrors.InvalidRefreshToken);
+        }
+
+        // 使用済みのトークンが届いた。正しいユーザーは更新のたびに新しいトークンへ乗り換えるので、
+        // 誰かがコピーを持っている（盗まれた）証拠になる。送ってきたのが正しいユーザーか攻撃者か分からないので、
+        // 同じ系列のまだ使えるトークンも止めて、両方を締め出す（正しいユーザーは再ログインで戻れる）。
+        // 期限が切れていても盗まれた証拠であることは変わらないので、期限切れより先に判定する
+        if (used.RevokedAt != null)
+        {
+            await _refreshTokenRepository.RevokeFamilyAsync(used.FamilyId, now);
+            return Result<TokenResponse>.Failure(UserErrors.InvalidRefreshToken);
+        }
+
+        if (used.ExpiresAt <= now)
         {
             return Result<TokenResponse>.Failure(UserErrors.InvalidRefreshToken);
         }
@@ -144,13 +161,36 @@ public class UserService
 
         // 古いトークンを使えなくして、新しいトークンを保存する。
         // false は、確かめた後に別のリクエストが先に同じトークンを使ったということ（同時に更新されたとき）。
-        // ここで止めないと、1本のトークンから有効なトークンが2本できてしまう
+        // ここで止めないと、1本のトークンから有効なトークンが2本できてしまう。
+        // 同じトークンが2回使われたことは上の「使用済み」と変わらないので、こちらでも系列を止める。
+        // 正しいクライアントの二重送信でも再ログインになるが、猶予期間は今は設けない（ADR0006）
         if (!await _refreshTokenRepository.RotateAsync(used, next, now))
         {
+            await _refreshTokenRepository.RevokeFamilyAsync(used.FamilyId, now);
             return Result<TokenResponse>.Failure(UserErrors.InvalidRefreshToken);
         }
 
         return Result<TokenResponse>.Success(ToTokenResponse(used.UserId, refreshToken));
+    }
+
+    // ログアウト。届いた Refresh Token の系列を止める（ADR0006）。
+    // 見つからなくても、使用済みや期限切れでも失敗にしない（何回呼んでも結果が同じ）ので、Result は返さない。
+    // Access Token は止めないので、有効期限（最大15分）までは使える
+    public async Task LogoutAsync(LogoutRequest request)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        var token = await _refreshTokenRepository.FindByHashAsync(_refreshTokenGenerator.Hash(request.RefreshToken));
+
+        // 見つからなければ、止めるものが無いので何もしない（失敗にはしない）
+        if (token == null)
+        {
+            return;
+        }
+
+        // RefreshAsync と違い、使用済みや期限切れでも系列を止める。
+        // 手元に古いトークンしか残っていなくても、その系列からログアウトできるようにするため
+        await _refreshTokenRepository.RevokeFamilyAsync(token.FamilyId, now);
     }
 
     // ID でユーザーの情報を取得する。存在しなければ UserNotFound

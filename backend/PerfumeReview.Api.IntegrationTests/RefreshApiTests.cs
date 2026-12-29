@@ -235,7 +235,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
-    public async Task 同じRefreshTokenで同時に更新しても成功するのは1回だけ()
+    public async Task 同じRefreshTokenで同時に更新すると成功は1回だけで受け取ったトークンも止まる()
     {
         // Arrange
         var login = await TestUsers.RegisterAndLoginAsync(_client);
@@ -244,9 +244,16 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
         var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(login.RefreshToken)));
 
         // Assert：200は1回だけで、残りは401。系列に使える行が2つ以上できない
-        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        var ok = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
         Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK),
             r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
+
+        // Assert：遅れたリクエストは使い回しと同じ扱いなので、200で受け取ったトークンも止まる（ADR0006。猶予期間は設けない）。
+        // 遅れたリクエストが「読んだ時点で使用済み」と「UPDATE の時点で使用済み」のどちらに入っても、系列は止まる
+        var refreshed = await ok.Content.ReadFromJsonAsync<TokenResponse>();
+        var row = await FindRowAsync(refreshed!.RefreshToken);
+        Assert.NotNull(row);
+        Assert.NotNull(row.RevokedAt);
     }
 
     [Fact]
@@ -258,5 +265,82 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("validation_failed", await response.ReadErrorCodeAsync());
+    }
+
+    // ---- ③ 使い回しの検知（使用済みのトークンが届いたら系列を止める） ----
+
+    // 1回更新して、使用済みになった最初のトークンと、受け取った新しいトークンを返す
+    private async Task<(string Used, string Current)> RotateOnceAsync()
+    {
+        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var response = await RefreshAsync(login.RefreshToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var refreshed = await response.Content.ReadFromJsonAsync<TokenResponse>();
+        return (login.RefreshToken, refreshed!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task 使用済みのRefreshTokenが届いたら同じ系列のまだ使えるトークンも使えなくなる()
+    {
+        // Arrange：攻撃者が先に更新して Current を受け取り、正しいユーザーの手元には Used が残っている、という状況
+        var (used, current) = await RotateOnceAsync();
+
+        // Act：使用済みのトークンが届く（使い回しの検知）
+        await AssertInvalidRefreshTokenAsync(await RefreshAsync(used));
+
+        // Assert：まだ使えたはずの Current も止まっている
+        var currentRow = await FindRowAsync(current);
+        Assert.NotNull(currentRow);
+        Assert.NotNull(currentRow.RevokedAt);
+        await AssertInvalidRefreshTokenAsync(await RefreshAsync(current));
+    }
+
+    [Fact]
+    public async Task 使用済みのRefreshTokenは期限が切れていても系列を止める()
+    {
+        // Arrange：使用済みのトークンの有効期限を1分前にする（系列の上限はまだ先）
+        var (used, current) = await RotateOnceAsync();
+        var now = DateTime.UtcNow;
+        await SetExpiresAsync(used, expiresAt: now.AddMinutes(-1), familyExpiresAt: now.AddDays(20));
+
+        // Act
+        await AssertInvalidRefreshTokenAsync(await RefreshAsync(used));
+
+        // Assert：期限切れより使用済みを先に判定するので、系列が止まる
+        await AssertInvalidRefreshTokenAsync(await RefreshAsync(current));
+    }
+
+    [Fact]
+    public async Task 使い回しを検知しても別の系列は止めない()
+    {
+        // Arrange：同じユーザーが2回ログインする（PC とスマホ、のように系列が2つできる）
+        var email = TestUsers.UniqueEmail();
+        await TestUsers.RegisterAsync(_client, email);
+        var pc = await TestUsers.LoginForTokensAsync(_client, email);
+        var phone = await TestUsers.LoginForTokensAsync(_client, email);
+
+        // PC の系列で1回更新して、最初のトークンを使用済みにする
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(pc.RefreshToken)).StatusCode);
+
+        // Act：PC の系列で使い回しを検知させる
+        await AssertInvalidRefreshTokenAsync(await RefreshAsync(pc.RefreshToken));
+
+        // Assert：スマホの系列はそのまま更新できる
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(phone.RefreshToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 系列を止めてもすでに使えなくなっていた行のrevoked_atは書き換えない()
+    {
+        // Arrange
+        var (used, _) = await RotateOnceAsync();
+        var before = await FindRowAsync(used);
+
+        // Act
+        await AssertInvalidRefreshTokenAsync(await RefreshAsync(used));
+
+        // Assert：使用済みの行の revoked_at は、ローテーションで使われた時刻のまま
+        var after = await FindRowAsync(used);
+        Assert.Equal(before!.RevokedAt, after!.RevokedAt);
     }
 }
