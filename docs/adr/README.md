@@ -23,3 +23,4 @@
 | 0003 | エラー表現 | [Accepted](0003-error-representation.md) |
 | 0004 | ログ設計 | [Accepted](0004-logging-design.md) |
 | 0005 | 認証方式 | [Accepted](0005-authentication-method.md) |
+| 0006 | トークン設計（Refresh Token） | [Proposed](0006-token-design.md) |
