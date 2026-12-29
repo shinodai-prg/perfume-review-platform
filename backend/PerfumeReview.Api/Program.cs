@@ -54,6 +54,7 @@ builder.Services.AddScoped<BrandService>();
 
 // ユーザーの Repository と Service（寿命はレビューと同じ）
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<UserService>();
 
 // パスワードのハッシュ化の方式（ADR0005）。Service は IPasswordHasher<User> だけを知っているので、
@@ -79,6 +80,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Access Token の発行（状態を持たないので、アプリ全体で1つ）
 builder.Services.AddSingleton<AccessTokenIssuer>();
+
+// Refresh Token の有効期限の設定と、文字列の作成・ハッシュ化（ADR0006）。秘密の値は無いので appsettings.json に書く
+builder.Services.Configure<RefreshTokenOptions>(builder.Configuration.GetSection(RefreshTokenOptions.SectionName));
+builder.Services.AddSingleton<RefreshTokenGenerator>();
 
 // リクエストの Authorization: Bearer <トークン> を検証して、ログインしている人（ClaimsPrincipal）を作る
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

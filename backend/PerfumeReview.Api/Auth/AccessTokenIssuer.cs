@@ -3,7 +3,6 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using PerfumeReview.Api.Domain;
 
 namespace PerfumeReview.Api.Auth;
 
@@ -24,8 +23,9 @@ public class AccessTokenIssuer
     // Access Token の有効期限
     public TimeSpan Lifetime => TimeSpan.FromMinutes(_options.AccessTokenLifetimeMinutes);
 
-    // user の Access Token を発行し、JWT の文字列（ヘッダー.ペイロード.署名）を返す
-    public string Issue(User user)
+    // userId のユーザーの Access Token を発行し、JWT の文字列（ヘッダー.ペイロード.署名）を返す。
+    // 使うのはIDだけなので、User ではなくIDを受け取る（Refresh Token での更新では、User を読み込まずに発行できる）
+    public string Issue(long userId)
     {
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
         var descriptor = new SecurityTokenDescriptor
@@ -33,7 +33,7 @@ public class AccessTokenIssuer
             Issuer = _options.Issuer,
             Audience = _options.Audience,
             // sub は JWT の仕様（RFC7519）で文字列と決まっているので、ToString() で渡す
-            Subject = new ClaimsIdentity([new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString())]),
+            Subject = new ClaimsIdentity([new Claim(JwtRegisteredClaimNames.Sub, userId.ToString())]),
             IssuedAt = now,
             NotBefore = now,
             Expires = now + Lifetime,

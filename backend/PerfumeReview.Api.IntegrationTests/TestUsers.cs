@@ -23,9 +23,21 @@ public static class TestUsers
 
     // ログインして、Access Token を返す
     public static async Task<string> LoginAsync(HttpClient client, string email)
+        => (await LoginForTokensAsync(client, email)).AccessToken;
+
+    // ログインして、応答（Access Token と Refresh Token）をそのまま返す
+    public static async Task<TokenResponse> LoginForTokensAsync(HttpClient client, string email)
     {
         var response = await client.PostAsJsonAsync("/api/auth/login", new { email, password = Password });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<LoginResponse>())!.AccessToken;
+        return (await response.Content.ReadFromJsonAsync<TokenResponse>())!;
+    }
+
+    // 新しいユーザーを登録してログインし、応答を返す
+    public static async Task<TokenResponse> RegisterAndLoginAsync(HttpClient client)
+    {
+        var email = UniqueEmail();
+        await RegisterAsync(client, email);
+        return await LoginForTokensAsync(client, email);
     }
 }

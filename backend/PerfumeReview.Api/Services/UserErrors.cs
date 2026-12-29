@@ -15,6 +15,11 @@ public static class UserErrors
     public static readonly Error InvalidCredentials =
         new("invalid_credentials", "メールアドレスかパスワードが違います。", ErrorType.Unauthorized);
 
+    // Refresh Token が見つからない・使えなくなっている・期限が切れている。
+    // どれに当たったかは区別しない（区別しても、クライアントがすることは「ログインし直す」で同じため）
+    public static readonly Error InvalidRefreshToken =
+        new("invalid_refresh_token", "Refresh Token が正しくないか、期限が切れています。ログインし直してください。", ErrorType.Unauthorized);
+
     // トークンは正しいが、そのユーザーが存在しない
     public static readonly Error UserNotFound =
         new("user_not_found", "ユーザーが見つかりません。", ErrorType.NotFound);
