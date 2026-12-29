@@ -357,6 +357,27 @@ Phase 2（Issue #49）で追加する。認証方式の判断は [ADR 0005](../a
 - ロール（管理者かどうか）の列は、ロール別の認可を扱う Issue で追加する
 - レビューの `reviewer_name` を `user_id` に置き換えるのは、Issue #49 の対象外
 
+### refresh_tokens
+
+Phase 2（Issue #52）で追加する。トークンの設計の判断は [ADR 0006](../adr/0006-token-design.md) を参照。
+
+| カラム | 型 | 制約 | 意図 |
+| :--- | :--- | :--- | :--- |
+| id | bigint | PK, IDENTITY | fragrances と同じ方針 |
+| user_id | bigint | NOT NULL, FK → users(id), ON DELETE CASCADE | 誰の Refresh Token か。ユーザーを削除したら、その Refresh Token も削除する |
+| family_id | uuid | NOT NULL | 系列。ログインのときに作り、更新しても引き継ぐ。使い回しを検知したら、同じ系列をまとめて止める（PR 2） |
+| token_hash | bytea | NOT NULL, UNIQUE, CHECK（32バイト） | トークンの SHA-256。トークンそのものは保存しない（DB が漏れても使われないため）。一意インデックス `ux_refresh_tokens_token_hash` で、届いたトークンをハッシュにして探す。`ck_refresh_tokens_token_hash_length`（`octet_length(token_hash) = 32`） |
+| expires_at | timestamptz | NOT NULL, CHECK（`family_expires_at` 以下） | このトークンの有効期限。作った時から7日（スライディング）。`ck_refresh_tokens_expires_at_within_family`（`expires_at <= family_expires_at`） |
+| family_expires_at | timestamptz | NOT NULL | 系列の有効期限。系列で最初のログインから30日。更新しても延びない |
+| revoked_at | timestamptz | NULL 可 | 使えなくした日時。NULL なら使える。使い終わった行も消さずに残す（使い回しの検知に使う） |
+| created_at | timestamptz | NOT NULL | 作成日時 |
+
+- **系列の有効期限は、系列のテーブルを分けずに各行に写す。** 同じ値が何行にも並ぶが、あとから変わらない値なので、1か所を直したら他とずれるという問題が起きない。別のテーブルにすると、確かめるたびに JOIN が要る
+- **`updated_at` は持たず、`IHasTimestamps` も実装しない。** 期限の計算と同じ時刻にそろえるため、`created_at` は Service が `TimeProvider` の時刻で入れる。行が変わるのは `revoked_at` を入れるときだけで、その日時は `revoked_at` 自身に残る
+- **使えなくするときは、`UPDATE ... WHERE id = @id AND revoked_at IS NULL` で書き換える。** 同じトークンで同時に更新されても、先に `UPDATE` した方だけが1行を書き換え、後の方は0行になる（後の方は先のコミットを待ってから条件を確かめ直す。Read Committed）。先に読んで「まだ使える」と確かめるだけだと、両方が確かめた後に両方が更新して、使える行が2つできてしまう。使えなくするのと新しい行の追加は、1つのトランザクションで行う
+- `family_id` のインデックス `ix_refresh_tokens_family_id` は、同じ系列をまとめて止めるため（PR 2）。`user_id` のインデックス `ix_refresh_tokens_user_id` は、EF Core が FK に自動で作る
+- 有効期限が切れた行は、今は消さない（ADR 0006）。消すときは、系列ごと期限が切れた行（`family_expires_at` を過ぎた行）だけを消す
+
 ## 制約の実装方法の整理
 
 | 守りたいルール | 実装方法の検討 |

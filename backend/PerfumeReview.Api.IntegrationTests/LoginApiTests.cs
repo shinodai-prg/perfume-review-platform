@@ -16,7 +16,7 @@ public class LoginApiTests : IClassFixture<CustomWebApplicationFactory>
     public LoginApiTests(CustomWebApplicationFactory factory) => _client = factory.CreateClient();
 
     [Fact]
-    public async Task 登録したメールアドレスとパスワードでログインすると200とAccessTokenを返す()
+    public async Task 登録したメールアドレスとパスワードでログインすると200とAccessTokenとRefreshTokenを返す()
     {
         // Arrange
         var email = TestUsers.UniqueEmail();
@@ -27,11 +27,12 @@ public class LoginApiTests : IClassFixture<CustomWebApplicationFactory>
 
         // Assert：200で、Bearer のトークンと、有効期限までの秒数（15分 = 900秒）が返る
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var login = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        var login = await response.Content.ReadFromJsonAsync<TokenResponse>();
         Assert.NotNull(login);
         Assert.False(string.IsNullOrEmpty(login.AccessToken));
         Assert.Equal("Bearer", login.TokenType);
         Assert.Equal(900, login.ExpiresIn);
+        Assert.False(string.IsNullOrEmpty(login.RefreshToken));
     }
 
     [Fact]
