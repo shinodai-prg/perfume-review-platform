@@ -1,8 +1,11 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PerfumeReview.Api.Auth;
 using PerfumeReview.Api.Data;
 using Testcontainers.PostgreSql;
 
@@ -17,6 +20,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     // テスト用の JWT の署名の鍵。テストクラスごとにランダムに作る（テストでトークンを自分で作るときにも使う）
     public string JwtSigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
+    // 漏えい済みパスワードの照合の偽物。テストから、照合が呼ばれたかを確かめるときに使う
+    public FakeBreachedPasswordChecker BreachedPasswordChecker { get; } = new();
+
     // API を組み立てるときに呼ばれる。テスト用の設定はここで差し替える
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -29,6 +35,14 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
 
         // JWT の署名の鍵も、接続文字列と同じく Build() の前に読まれるので UseSetting で渡す
         builder.UseSetting("Jwt:SigningKey", JwtSigningKey);
+
+        // 本物の HIBP を呼ばないように、照合を偽物に差し替える（どのテストクラスでも、登録すると照合が動くため）。
+        // ConfigureTestServices は Program.cs の登録の後に呼ばれるので、本物の登録を消してから偽物を入れる
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IBreachedPasswordChecker>();
+            services.AddSingleton<IBreachedPasswordChecker>(BreachedPasswordChecker);
+        });
     }
 
     // テストクラスの最初のテストの前に1回だけ呼ばれる

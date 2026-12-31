@@ -24,3 +24,4 @@
 | 0004 | ログ設計 | [Accepted](0004-logging-design.md) |
 | 0005 | 認証方式 | [Accepted](0005-authentication-method.md) |
 | 0006 | トークン設計（Refresh Token） | [Accepted](0006-token-design.md) |
+| 0007 | 漏えい済みパスワードとの照合 | [Accepted](0007-breached-password-check.md) |
