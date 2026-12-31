@@ -85,6 +85,24 @@ builder.Services.AddSingleton<AccessTokenIssuer>();
 builder.Services.Configure<RefreshTokenOptions>(builder.Configuration.GetSection(RefreshTokenOptions.SectionName));
 builder.Services.AddSingleton<RefreshTokenGenerator>();
 
+// 漏えい済みパスワードの照合（ADR0007）。HttpClient は自分で new せず、AddHttpClient で作ってもらう。
+// 接続を使い回しつつ、DNS の変化にも追いつけるように、HttpClientFactory が中身（ハンドラー）の寿命を管理する
+builder.Services.AddHttpClient<IBreachedPasswordChecker, HibpPasswordChecker>(client =>
+{
+    client.BaseAddress = new Uri("https://api.pwnedpasswords.com/");
+    // 応答しないとみなすまでの時間。既定の100秒だと、HIBP の障害のときに登録が100秒止まってしまう。
+    // ふだんの応答には十分で、待たせすぎない3秒にする（ADR0007）。過ぎたら照合を飛ばして登録を続ける（fail-open）
+    client.Timeout = TimeSpan.FromSeconds(3);
+    // HttpClient は User-Agent を付けずに送るので、アプリ名とバージョンを名乗る（HIBP の勧め。ADR0007）。
+    // 連絡先などは入れない
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("PerfumeReview/1.0");
+})
+// HttpClientFactory は、送ったリクエストの URL を自動でログに出す。この URL にはパスワードの SHA-1 の先頭5文字が入る。
+// ログと DB の両方が漏れると、速い SHA-1 で候補を約100万分の1に絞ってから、遅い PBKDF2 を試せてしまう。
+// 設定ファイルで出し直されないように、コードでこの HttpClient のログを止める（ADR0007）。
+// 照合できなかったときは、UserService が警告のログを残す
+.RemoveAllLoggers();
+
 // リクエストの Authorization: Bearer <トークン> を検証して、ログインしている人（ClaimsPrincipal）を作る
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

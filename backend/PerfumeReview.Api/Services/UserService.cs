@@ -18,6 +18,8 @@ public class UserService
     private readonly AccessTokenIssuer _tokenIssuer;
     private readonly RefreshTokenGenerator _refreshTokenGenerator;
     private readonly TimeProvider _timeProvider;
+    private readonly IBreachedPasswordChecker _breachedPasswordChecker;
+    private readonly ILogger<UserService> _logger;
 
     // 未登録のメールアドレスでも、パスワードの検証と同じ時間をかけるためのダミーのハッシュ（タイミング攻撃の対策）。
     // 今の設定（反復回数など）で作らないと時間がそろわないので、コードに貼らず、最初に要ったときに1回だけ作る。
@@ -28,14 +30,17 @@ public class UserService
         => _dummyPasswordHash ??= _passwordHasher.HashPassword(new User(), "dummy-password-for-timing");
 
     // ハッシュ化の方式はインターフェース越しに受け取る。方式を乗り換えるときは、Program.cs の登録を差し替える。
-    // 今の時刻は TimeProvider から取る（Refresh Token の有効期限の計算に使う。AccessTokenIssuer と同じ）
+    // 今の時刻は TimeProvider から取る（Refresh Token の有効期限の計算に使う。AccessTokenIssuer と同じ）。
+    // 漏えい済みパスワードの照合もインターフェース越しに受け取る（テストでは HIBP を呼ばない偽物に差し替える）
     public UserService(
         IUserRepository repository,
         IRefreshTokenRepository refreshTokenRepository,
         IPasswordHasher<User> passwordHasher,
         AccessTokenIssuer tokenIssuer,
         RefreshTokenGenerator refreshTokenGenerator,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IBreachedPasswordChecker breachedPasswordChecker,
+        ILogger<UserService> logger)
     {
         _repository = repository;
         _refreshTokenRepository = refreshTokenRepository;
@@ -43,11 +48,33 @@ public class UserService
         _tokenIssuer = tokenIssuer;
         _refreshTokenGenerator = refreshTokenGenerator;
         _timeProvider = timeProvider;
+        _breachedPasswordChecker = breachedPasswordChecker;
+        _logger = logger;
     }
 
-    // ユーザーを登録する。同じメールアドレスのユーザーがすでにいれば EmailDuplicated
+    // ユーザーを登録する。漏えい済みのパスワードなら PasswordBreached、
+    // 同じメールアドレスのユーザーがすでにいれば EmailDuplicated
     public async Task<Result<UserResponse>> RegisterAsync(RegisterUserRequest request)
     {
+        // 漏えい済みパスワードの一覧と照合する（ADR0007）。
+        // ハッシュ化（わざと遅い計算）や DB への保存より先に行い、断るなら無駄な処理をしない
+        var breachCheck = await _breachedPasswordChecker.CheckAsync(request.Password);
+
+        if (breachCheck == BreachCheckResult.Breached)
+        {
+            return Result<UserResponse>.Failure(UserErrors.PasswordBreached);
+        }
+
+        // HIBP が応答しなかった。HIBP の障害で登録を止めたくないので、照合を飛ばして登録を続ける（fail-open）。
+        // 照合しないまま登録した件数を後から追えるように、警告を残す。
+        // ログに出してよいもの（ADR0004 の許可リスト）に沿って、メールアドレスやパスワードは書かない
+        if (breachCheck == BreachCheckResult.Unavailable)
+        {
+            _logger.LogWarning("漏えい済みパスワードの照合先（HIBP）が応答しなかったため、照合を飛ばして登録を続けます。");
+        }
+
+        // NotBreached と Unavailable は、このまま下の登録へ進む
+
         // 受け取った内容から、保存するエンティティを作る（IDは設定しない）
         var user = new User { Email = request.Email, DisplayName = request.DisplayName };
 

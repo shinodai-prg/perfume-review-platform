@@ -59,6 +59,7 @@ Service が Result で返す、想定内の失敗。
 | `brand_not_found` | 404 | ブランドが存在しない | ブランドの詳細 |
 | `brand_name_duplicated` | 409 | 同じ名前のブランドがすでにある（大文字小文字と、前後・連続した空白の違いは同じ名前とみなす） | ブランドの登録 |
 | `user_email_duplicated` | 409 | 同じメールアドレスのユーザーがすでにいる（大文字小文字の違いは同じとみなす）。登録済みかどうかが外から分かる点は、ADR 0005 で分かったうえで選んだ | ユーザー登録 |
+| `password_breached` | 400 | パスワードが漏えい済みパスワードの一覧（HIBP の Pwned Passwords）に載っている。`detail` で断った理由と選び直すときの案内を伝え、漏えいデータに出てきた回数は伝えない（ADR 0007）。HIBP が応答しないときはこのエラーにせず、照合を飛ばして登録する（fail-open） | ユーザー登録 |
 | `invalid_credentials` | 401 | メールアドレスかパスワードが違う。どちらが違ったかは区別せず、応答の時間もそろえる（アカウントの列挙を防ぐため。ADR 0005） | ログイン |
 | `invalid_refresh_token` | 401 | Refresh Token が見つからない・使えなくなっている（使用済み・同時の更新で先を越された・ログアウト済み）・期限が切れている。どれに当たったかは区別しない（クライアントがすることは「ログインし直す」で同じため。使い回しを検知したことを攻撃者に知らせないため。ADR 0006）。使用済みのときは、同じ系列の Refresh Token もすべて止める | トークンの更新（`/api/auth/refresh`）。ログアウト（`/api/auth/logout`）は無効なトークンでもエラーにせず 204 を返す |
 | `user_not_found` | 404 | トークンは正しいが、`sub` のユーザーが存在しない（トークンの発行後に消えた場合など） | 自分の情報（`/api/users/me`） |
@@ -69,6 +70,7 @@ Service が Result で返す、想定内の失敗。
 | :--- | :--- | :--- | :--- |
 | 想定内の失敗（業務ルール） | レビューが無い | Service が `Result.Failure(Error)` を返す | `Error.Type` に応じたステータス、`code` は `Error.Code` |
 | 入力の誤り | rating が 1〜5 の範囲外 | データ注釈で検証し、`[ApiController]` が自動で返す | 400、`validation_failed` |
+| 想定内の失敗（形は正しいが受け付けない入力） | 漏えい済みのパスワード | Service が外部の一覧と照合し、`Result.Failure(Error)` を返す。形の誤りのデータ注釈より後に確かめる | 400、`code` は `Error.Code` |
 | 想定内の失敗（DB の一意制約） | 表記ゆれを含めて同じブランド名 | Repository が一意制約違反の例外を捕まえて `false` を返し、Service が `Result.Failure(Error)` を返す | 409、`code` は `Error.Code` |
 | 想定外の失敗 | DB に接続できない | 例外 | 500、`internal_error` |
 
@@ -76,6 +78,7 @@ Service が Result で返す、想定内の失敗。
 
 | `ErrorType` | ステータス |
 | :--- | :--- |
+| `Invalid` | 400 |
 | `Unauthorized` | 401 |
 | `NotFound` | 404 |
 | `Conflict` | 409 |
@@ -103,12 +106,13 @@ Service が Result で返す、想定内の失敗。
 | `ReviewsApiTests` | 404（`route_not_found`、`review_not_found`、`fragrance_version_not_found`） |
 | `BrandsApiTests` | 201（Location から取得できる）、400（`validation_failed`）、404（`brand_not_found`）、409（`brand_name_duplicated`。表記ゆれ4通りと、同時に2件登録した場合） |
 | `AuthApiTests` | 201（本文にパスワードを含めない）、400（`validation_failed`。メールアドレスの形、空の項目、パスワードの長さ）、409（`user_email_duplicated`。大文字小文字の違い3通りと、同時に2件登録した場合） |
+| `BreachedPasswordApiTests` | 400（`password_breached`。`detail` があり、ユーザーは保存されない）、201（漏えい済みでなければ照合したうえで登録できる。HIBP が応答しないときも登録できる）、400（`validation_failed`。長さが足りないパスワードは照合しない） |
 | `LoginApiTests` | 200（Access Token の `alg` と6つのクレーム、メールアドレスを含めない。大文字小文字が違ってもログインできる）、400（`validation_failed`。空の項目）、401（`invalid_credentials`。パスワード違いと未登録のメールアドレスで同じ応答） |
 | `RefreshApiTests` | 200（新しい Access Token と Refresh Token。古い行に `revoked_at`、新しい行は系列のIDと系列の上限を引き継ぐ。続けて更新できる。系列の上限が近いときは期限をそろえる）、400（`validation_failed`。空の Refresh Token）、401（`invalid_refresh_token`。使用済み・期限切れ・発行していないトークン、同じトークンでの同時の更新は1回だけ成功）、使い回しの検知（使用済みのトークンが届くと同じ系列のまだ使えるトークンも止まる。期限切れでも止める。別の系列は止めない。すでに使えなくなっていた行の `revoked_at` は書き換えない。同時の更新で200になったトークンも止まる） |
 | `LogoutApiTests` | 204（その系列で更新できなくなる。使用済みのトークンでも系列を止める。別の系列は止めない。2回目のログアウト・発行していないトークンでも204。Access Token は有効期限まで使える）、400（`validation_failed`。空の Refresh Token） |
 | `UsersMeApiTests` | 200（ログインで受け取ったトークン）、401（`unauthorized`。トークン無し・改ざん・別の鍵・発行元違い・宛先違い・期限切れ・署名なし）、404（`user_not_found`） |
 
-500 のテストでは、`ConfigureTestServices` で `IReviewRepository` を必ず例外を投げる偽物に差し替える。
+500 のテストでは、`ConfigureTestServices` で `IReviewRepository` を必ず例外を投げる偽物に差し替える。漏えい済みパスワードの照合は、すべてのテストクラスで `CustomWebApplicationFactory` が偽物（`FakeBreachedPasswordChecker`）に差し替え、本物の HIBP は呼ばない。
 
 ## 未決事項
 

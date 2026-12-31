@@ -10,6 +10,13 @@ public static class UserErrors
     public static readonly Error EmailDuplicated =
         new("user_email_duplicated", "このメールアドレスはすでに登録されています。", ErrorType.Conflict);
 
+    // パスワードが漏えい済みパスワードの一覧に載っている（ADR0007）。
+    // NIST の求めにあわせて、断った理由と、選び直すときの案内を伝える。回数は伝えない
+    public static readonly Error PasswordBreached =
+        new("password_breached",
+            "このパスワードは過去に漏えいしたデータに含まれているため使えません。推測されにくい、ほかで使っていない言葉の組み合わせにしてください。",
+            ErrorType.Invalid);
+
     // ログインで、メールアドレスかパスワードが違う。
     // どちらが違ったかは区別しない（区別すると、メールアドレスが登録済みかどうかが分かってしまうため）
     public static readonly Error InvalidCredentials =
