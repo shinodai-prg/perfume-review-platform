@@ -56,6 +56,7 @@ builder.Services.AddScoped<BrandService>();
 // ユーザーの Repository と Service（寿命はレビューと同じ）
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+builder.Services.AddScoped<IPendingRegistrationRepository, PendingRegistrationRepository>();
 builder.Services.AddScoped<UserService>();
 
 // パスワードのハッシュ化の方式（ADR0005）。Service は IPasswordHasher<User> だけを知っているので、
@@ -85,6 +86,16 @@ builder.Services.AddSingleton<AccessTokenIssuer>();
 // Refresh Token の有効期限の設定と、文字列の作成・ハッシュ化（ADR0006）。秘密の値は無いので appsettings.json に書く
 builder.Services.Configure<RefreshTokenOptions>(builder.Configuration.GetSection(RefreshTokenOptions.SectionName));
 builder.Services.AddSingleton<RefreshTokenGenerator>();
+
+// 確認コードの有効期限・試せる回数と、コードの作成・ハッシュ化（ADR0008）。
+// HMAC の鍵は秘密なので、JWT の鍵と同じく User Secrets / 環境変数から渡す。
+// 鍵が無い・短いまま起動すると、DB が漏れたときにコードを総当たりで当てられてしまうので、起動の時点で止める
+builder.Services.AddOptions<VerificationCodeOptions>()
+    .Bind(builder.Configuration.GetSection(VerificationCodeOptions.SectionName))
+    .Validate(options => Encoding.UTF8.GetByteCount(options.HmacKey) >= VerificationCodeOptions.MinHmacKeyBytes,
+        $"確認コードの HMAC の鍵 '{VerificationCodeOptions.SectionName}:HmacKey' が設定されていないか、{VerificationCodeOptions.MinHmacKeyBytes}バイトより短いです。")
+    .ValidateOnStart();
+builder.Services.AddSingleton<VerificationCodeGenerator>();
 
 // 漏えい済みパスワードの照合（ADR0007）。HttpClient は自分で new せず、AddHttpClient で作ってもらう。
 // 接続を使い回しつつ、DNS の変化にも追いつけるように、HttpClientFactory が中身（ハンドラー）の寿命を管理する

@@ -44,7 +44,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var email = TestUsers.UniqueEmail();
-        var user = await TestUsers.RegisterAsync(_client, email, "金木犀");
+        var user = await TestUsers.RegisterAsync(_factory, email, "金木犀");
         var token = await TestUsers.LoginAsync(_client, email);
 
         // Act
@@ -60,7 +60,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task テストで作った正しいトークンも受け付けられる()
     {
         // 下の「正しくないトークン」のテストが、作り方の誤りではなく検証で弾かれていることを確かめるための対照
-        var user = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        var user = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
 
         var response = await GetMeAsync(TestTokens.Create(user.Id, _factory.JwtSigningKey));
 
@@ -78,8 +78,8 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange：2人登録し、1人目のトークンの sub を2人目のIDに書き換える（署名はそのまま）
         var first = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, first);
-        var second = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        await TestUsers.RegisterAsync(_factory, first);
+        var second = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
         var token = await TestUsers.LoginAsync(_client, first);
 
         // Act：他人になりすまそうとする
@@ -92,7 +92,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     [Fact]
     public async Task 別の鍵で署名したトークンは401を返す()
     {
-        var user = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        var user = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
         var otherKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
         await AssertUnauthorizedAsync(await GetMeAsync(TestTokens.Create(user.Id, otherKey)));
@@ -101,7 +101,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     [Fact]
     public async Task 発行元が違うトークンは401を返す()
     {
-        var user = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        var user = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
 
         await AssertUnauthorizedAsync(await GetMeAsync(
             TestTokens.Create(user.Id, _factory.JwtSigningKey, issuer: "other-issuer")));
@@ -110,7 +110,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     [Fact]
     public async Task 宛先が違うトークンは401を返す()
     {
-        var user = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        var user = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
 
         await AssertUnauthorizedAsync(await GetMeAsync(
             TestTokens.Create(user.Id, _factory.JwtSigningKey, audience: "other-api")));
@@ -120,7 +120,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 有効期限が切れたトークンは401を返す()
     {
         // Arrange：25分前に発行し、10分前に期限が切れたトークン
-        var user = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        var user = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
         var now = DateTime.UtcNow;
         var token = TestTokens.Create(user.Id, _factory.JwtSigningKey,
             issuedAt: now.AddMinutes(-25), expires: now.AddMinutes(-10));
@@ -133,7 +133,7 @@ public class UsersMeApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 署名の無いトークンは401を返す()
     {
         // alg: none の、署名が空のトークン。署名を確かめない設定だと、誰でも好きな sub で通ってしまう
-        var user = await TestUsers.RegisterAsync(_client, TestUsers.UniqueEmail());
+        var user = await TestUsers.RegisterAsync(_factory, TestUsers.UniqueEmail());
 
         await AssertUnauthorizedAsync(await GetMeAsync(TestTokens.Create(user.Id, signingKey: null)));
     }

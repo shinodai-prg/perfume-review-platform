@@ -25,4 +25,4 @@
 | 0005 | 認証方式 | [Accepted](0005-authentication-method.md) |
 | 0006 | トークン設計（Refresh Token） | [Accepted](0006-token-design.md) |
 | 0007 | 漏えい済みパスワードとの照合 | [Accepted](0007-breached-password-check.md) |
-| 0008 | メールアドレスの確認と、登録の列挙対策 | [Proposed](0008-email-verification.md) |
+| 0008 | メールアドレスの確認と、登録の列挙対策 | [Accepted](0008-email-verification.md) |

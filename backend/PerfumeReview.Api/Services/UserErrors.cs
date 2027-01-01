@@ -5,10 +5,14 @@ namespace PerfumeReview.Api.Services;
 // ユーザーまわりの想定内の失敗の一覧
 public static class UserErrors
 {
-    // 同じメールアドレスのユーザーがすでにいる（大文字小文字の違いは同じとみなす）。
-    // 登録済みかどうかが外から分かってしまう（アカウントの列挙）点は、ADR0005 で分かったうえで選んだ
-    public static readonly Error EmailDuplicated =
-        new("user_email_duplicated", "このメールアドレスはすでに登録されています。", ErrorType.Conflict);
+    // 確認コードで登録を済ませられなかった（ADR0008）。
+    // 確認前の登録が無い・コードが違う・期限切れ・試した回数が上限、のどれに当たったかは区別しない。
+    // 区別すると、「確認前の登録が無い」から、そのメールアドレスが登録済みだと分かってしまう
+    // （登録済みのメールアドレスでは、確認前の登録を作らないため）
+    public static readonly Error InvalidVerificationCode =
+        new("invalid_verification_code",
+            "確認コードが正しくないか、使えなくなっています。もう一度入力するか、登録からやり直して新しいコードを受け取ってください。",
+            ErrorType.Invalid);
 
     // パスワードが漏えい済みパスワードの一覧に載っている（ADR0007）。
     // NIST の求めにあわせて、断った理由と、選び直すときの案内を伝える。回数は伝えない

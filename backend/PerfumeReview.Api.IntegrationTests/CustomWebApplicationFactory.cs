@@ -21,6 +21,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     // テスト用の JWT の署名の鍵。テストクラスごとにランダムに作る（テストでトークンを自分で作るときにも使う）
     public string JwtSigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
 
+    // テスト用の確認コードの HMAC の鍵。JWT の鍵と同じく、テストクラスごとにランダムに作る
+    public string VerificationCodeHmacKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
     // 漏えい済みパスワードの照合の偽物。テストから、照合が呼ばれたかを確かめるときに使う
     public FakeBreachedPasswordChecker BreachedPasswordChecker { get; } = new();
 
@@ -39,6 +42,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
 
         // JWT の署名の鍵も、接続文字列と同じく Build() の前に読まれるので UseSetting で渡す
         builder.UseSetting("Jwt:SigningKey", JwtSigningKey);
+
+        // 確認コードの HMAC の鍵も、無いと起動の時点で止まる（Program.cs の ValidateOnStart）
+        builder.UseSetting("VerificationCode:HmacKey", VerificationCodeHmacKey);
 
         // メールの送り先は、無いと起動の時点で止まる（Program.cs の ValidateOnStart）。
         // 送信は下で偽物に差し替えるので、この値に実際に送ることはない
