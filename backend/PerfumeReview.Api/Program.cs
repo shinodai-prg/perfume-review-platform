@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using PerfumeReview.Api.Auth;
 using PerfumeReview.Api.Data;
 using PerfumeReview.Api.Domain;
+using PerfumeReview.Api.Email;
 using PerfumeReview.Api.Repositories;
 using PerfumeReview.Api.Services;
 using Serilog;
@@ -102,6 +103,15 @@ builder.Services.AddHttpClient<IBreachedPasswordChecker, HibpPasswordChecker>(cl
 // 設定ファイルで出し直されないように、コードでこの HttpClient のログを止める（ADR0007）。
 // 照合できなかったときは、UserService が警告のログを残す
 .RemoveAllLoggers();
+
+// メールの送信（ADR0008）。送り先の設定は appsettings.json の "Smtp" セクションから読む。
+// 送り先が無いまま起動すると、登録のたびに送信で失敗するので、起動の時点で止める
+builder.Services.AddOptions<SmtpOptions>()
+    .Bind(builder.Configuration.GetSection(SmtpOptions.SectionName))
+    .Validate(options => !string.IsNullOrWhiteSpace(options.Host) && !string.IsNullOrWhiteSpace(options.FromAddress),
+        $"メールの送り先 '{SmtpOptions.SectionName}:Host' か、送信元 '{SmtpOptions.SectionName}:FromAddress' が設定されていません。")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
 // リクエストの Authorization: Bearer <トークン> を検証して、ログインしている人（ClaimsPrincipal）を作る
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

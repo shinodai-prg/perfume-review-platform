@@ -30,6 +30,9 @@ services:
       ConnectionStrings__PerfumeReview: "Host=db;Port=5432;Database=perfume_review;Username=prp;Password=${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を設定してください（.env.example を参照）}"
       # JWT の署名の鍵（ADR0005）。秘密なので、.env の JWT_SIGNING_KEY から差し込む
       Jwt__SigningKey: "${JWT_SIGNING_KEY:?.env に JWT_SIGNING_KEY を設定してください（.env.example を参照）}"
+      # メールの送り先（ADR0008）。ポートと暗号化のしかたは appsettings.Development.json のまま（1025、None）で、
+      # コンテナ同士はサービス名で呼び合うので、Host だけ localhost から mailpit に差し替える
+      Smtp__Host: mailpit
     ports:
       # コンテナの中では 8080 で待ち受ける（.NET 8 以降の公式イメージの既定）
       - "127.0.0.1:8080:8080"
@@ -37,6 +40,18 @@ services:
       # DB が接続を受け付けられるようになってから起動する（db の healthcheck を使う）
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # 開発用のメールサーバー（ADR0008）。届いたメールを外に出さずに受け止め、http://localhost:8025 の画面で見せる
+  mailpit:
+    image: axllent/mailpit:v1.35
+    container_name: prp-mailpit
+    ports:
+      # 届いたメールを見る画面
+      - "127.0.0.1:8025:8025"
+      # SMTP。API をコンテナの外（dotnet run）で動かすときは、ここに送る
+      - "127.0.0.1:1025:1025"
 
 volumes:
   prp_pgdata:

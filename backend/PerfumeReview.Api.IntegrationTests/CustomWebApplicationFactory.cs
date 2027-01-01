@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PerfumeReview.Api.Auth;
 using PerfumeReview.Api.Data;
+using PerfumeReview.Api.Email;
 using Testcontainers.PostgreSql;
 
 namespace PerfumeReview.Api.IntegrationTests;
@@ -23,6 +24,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     // 漏えい済みパスワードの照合の偽物。テストから、照合が呼ばれたかを確かめるときに使う
     public FakeBreachedPasswordChecker BreachedPasswordChecker { get; } = new();
 
+    // メール送信の偽物。テストから、送ろうとしたメールを確かめるときに使う
+    public FakeEmailSender EmailSender { get; } = new();
+
     // API を組み立てるときに呼ばれる。テスト用の設定はここで差し替える
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -36,12 +40,20 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
         // JWT の署名の鍵も、接続文字列と同じく Build() の前に読まれるので UseSetting で渡す
         builder.UseSetting("Jwt:SigningKey", JwtSigningKey);
 
+        // メールの送り先は、無いと起動の時点で止まる（Program.cs の ValidateOnStart）。
+        // 送信は下で偽物に差し替えるので、この値に実際に送ることはない
+        builder.UseSetting("Smtp:Host", "localhost");
+
         // 本物の HIBP を呼ばないように、照合を偽物に差し替える（どのテストクラスでも、登録すると照合が動くため）。
         // ConfigureTestServices は Program.cs の登録の後に呼ばれるので、本物の登録を消してから偽物を入れる
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IBreachedPasswordChecker>();
             services.AddSingleton<IBreachedPasswordChecker>(BreachedPasswordChecker);
+
+            // 本物の SMTP に送らないように、メール送信も偽物に差し替える（照合と同じやり方）
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(EmailSender);
         });
     }
 
