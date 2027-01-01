@@ -254,6 +254,48 @@ namespace PerfumeReview.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PerfumeReview.Api.Domain.PendingRegistration", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt_count");
+
+                    b.Property<byte[]>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pending_registrations");
+
+                    b.ToTable("pending_registrations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pending_registrations_attempt_count_not_negative", "attempt_count >= 0");
+
+                            t.HasCheckConstraint("ck_pending_registrations_code_hash_length", "octet_length(code_hash) = 32");
+                        });
+                });
+
             modelBuilder.Entity("PerfumeReview.Api.Domain.RefreshToken", b =>
                 {
                     b.Property<long>("Id")

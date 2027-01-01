@@ -5,9 +5,7 @@ namespace PerfumeReview.Api.Repositories;
 // ユーザーの読み書きの約束。Service はこのインターフェースだけに依存する
 public interface IUserRepository
 {
-    // 同じメールアドレスのユーザーがいなければ、ユーザーを追加する。追加できたら true（user に DB が振ったIDが入る）
-    // 同じかどうかは DB の一意インデックス（lower(email)）が判定するので、同時に登録されても重複は入らない
-    public Task<bool> AddIfEmailNotDuplicatedAsync(User user);
+    // ユーザーの追加は、確認前の登録を消すのと1つのトランザクションで行うので、IPendingRegistrationRepository.CompleteAsync にある
 
     // ID でユーザーを1件取得する。見つからなければ null
     public Task<User?> FindByIdAsync(long id);

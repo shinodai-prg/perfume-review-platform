@@ -4,7 +4,7 @@ using PerfumeReview.Api.Services;
 
 namespace PerfumeReview.Api.Controllers;
 
-// 登録・ログイン・トークンの更新・ログアウトの API。HTTP の入出力だけを担当し、業務ルールは UserService に任せる
+// 登録（コードの送信と確認）・ログイン・トークンの更新・ログアウトの API。HTTP の入出力だけを担当し、業務ルールは UserService に任せる
 [ApiController]
 public class AuthController : ControllerBase
 {
@@ -12,22 +12,36 @@ public class AuthController : ControllerBase
 
     public AuthController(UserService service) => _service = service;
 
-    // ユーザー登録
+    // ユーザー登録の1つ目。メールアドレスに確認コードを送る（ADR0008）。
+    // 未登録でも登録済みでも、いつも 202 Accepted・本文なしで返す（登録済みかどうかを応答から分からなくするため）。
+    // 登録済みのときは、コードの代わりに「すでに登録されています」のメールが届く
     [HttpPost("api/auth/register")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Register(RegisterUserRequest request)
+    {
+        await _service.RegisterAsync(request);
+
+        // 受け付けたが、まだ登録は済んでいない（コードの入力が残っている）ので 202
+        return Accepted();
+    }
+
+    // ユーザー登録の2つ目。確認コードとパスワード・表示名を受け取り、登録を済ませる（ADR0008）。
+    // 成功したら、そのままログイン状態にするため、Access Token と Refresh Token を返す
+    [HttpPost("api/auth/verify-email")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<UserResponse>> Register(RegisterUserRequest request)
+    public async Task<ActionResult<TokenResponse>> VerifyEmail(VerifyEmailRequest request)
     {
-        var result = await _service.RegisterAsync(request);
+        var result = await _service.VerifyEmailAsync(request);
 
-        // 同じメールアドレス（大文字小文字の違いを含む）のユーザーがすでにいれば409
+        // コードが正しくない・使えない、または漏えい済みのパスワードなら 400
         if (!result.IsSuccess)
         {
             return this.ToProblem(result.Error);
         }
 
-        // 201 Created で返す。ほかの人の情報（メールアドレス）を返す取得 API は作らないので、Location ヘッダーは付けない
+        // users に行を作ったので 201 Created。ほかの人の情報を返す取得 API は作らないので、Location ヘッダーは付けない
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 

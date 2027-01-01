@@ -30,6 +30,8 @@ services:
       ConnectionStrings__PerfumeReview: "Host=db;Port=5432;Database=perfume_review;Username=prp;Password=${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を設定してください（.env.example を参照）}"
       # JWT の署名の鍵（ADR0005）。秘密なので、.env の JWT_SIGNING_KEY から差し込む
       Jwt__SigningKey: "${JWT_SIGNING_KEY:?.env に JWT_SIGNING_KEY を設定してください（.env.example を参照）}"
+      # 確認コードの HMAC の鍵（ADR0008）。秘密なので、.env の VERIFICATION_CODE_HMAC_KEY から差し込む
+      VerificationCode__HmacKey: "${VERIFICATION_CODE_HMAC_KEY:?.env に VERIFICATION_CODE_HMAC_KEY を設定してください（.env.example を参照）}"
       # メールの送り先（ADR0008）。ポートと暗号化のしかたは appsettings.Development.json のまま（1025、None）で、
       # コンテナ同士はサービス名で呼び合うので、Host だけ localhost から mailpit に差し替える
       Smtp__Host: mailpit

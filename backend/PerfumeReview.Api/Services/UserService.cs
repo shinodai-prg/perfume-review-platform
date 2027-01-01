@@ -3,22 +3,25 @@ using PerfumeReview.Api.Auth;
 using PerfumeReview.Api.Common;
 using PerfumeReview.Api.Domain;
 using PerfumeReview.Api.Dtos;
+using PerfumeReview.Api.Email;
 using PerfumeReview.Api.Repositories;
 
 namespace PerfumeReview.Api.Services;
 
 // ユーザーの業務ルールを扱う。DB には IUserRepository を通してだけアクセスする。
-// 想定内の失敗（登録済みなど）は Result で返し、HTTP でどう表すかは Controller に任せる。
-// こうしておくと、登録済みのときの応答を変える（ADR0005）ときも、変わるのは Controller だけになる
+// 想定内の失敗（コードが違うなど）は Result で返し、HTTP でどう表すかは Controller に任せる
 public class UserService
 {
     private readonly IUserRepository _repository;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IPendingRegistrationRepository _pendingRegistrationRepository;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly AccessTokenIssuer _tokenIssuer;
     private readonly RefreshTokenGenerator _refreshTokenGenerator;
     private readonly TimeProvider _timeProvider;
     private readonly IBreachedPasswordChecker _breachedPasswordChecker;
+    private readonly VerificationCodeGenerator _verificationCodeGenerator;
+    private readonly IEmailSender _emailSender;
     private readonly ILogger<UserService> _logger;
 
     // 未登録のメールアドレスでも、パスワードの検証と同じ時間をかけるためのダミーのハッシュ（タイミング攻撃の対策）。
@@ -30,39 +33,76 @@ public class UserService
         => _dummyPasswordHash ??= _passwordHasher.HashPassword(new User(), "dummy-password-for-timing");
 
     // ハッシュ化の方式はインターフェース越しに受け取る。方式を乗り換えるときは、Program.cs の登録を差し替える。
-    // 今の時刻は TimeProvider から取る（Refresh Token の有効期限の計算に使う。AccessTokenIssuer と同じ）。
-    // 漏えい済みパスワードの照合もインターフェース越しに受け取る（テストでは HIBP を呼ばない偽物に差し替える）
+    // 今の時刻は TimeProvider から取る（Refresh Token と確認コードの有効期限の計算に使う。AccessTokenIssuer と同じ）。
+    // 漏えい済みパスワードの照合とメールの送信もインターフェース越しに受け取る（テストでは偽物に差し替える）
     public UserService(
         IUserRepository repository,
         IRefreshTokenRepository refreshTokenRepository,
+        IPendingRegistrationRepository pendingRegistrationRepository,
         IPasswordHasher<User> passwordHasher,
         AccessTokenIssuer tokenIssuer,
         RefreshTokenGenerator refreshTokenGenerator,
         TimeProvider timeProvider,
         IBreachedPasswordChecker breachedPasswordChecker,
+        VerificationCodeGenerator verificationCodeGenerator,
+        IEmailSender emailSender,
         ILogger<UserService> logger)
     {
         _repository = repository;
         _refreshTokenRepository = refreshTokenRepository;
+        _pendingRegistrationRepository = pendingRegistrationRepository;
         _passwordHasher = passwordHasher;
         _tokenIssuer = tokenIssuer;
         _refreshTokenGenerator = refreshTokenGenerator;
         _timeProvider = timeProvider;
         _breachedPasswordChecker = breachedPasswordChecker;
+        _verificationCodeGenerator = verificationCodeGenerator;
+        _emailSender = emailSender;
         _logger = logger;
     }
 
-    // ユーザーを登録する。漏えい済みのパスワードなら PasswordBreached、
-    // 同じメールアドレスのユーザーがすでにいれば EmailDuplicated
-    public async Task<Result<UserResponse>> RegisterAsync(RegisterUserRequest request)
+    // 登録の1つ目（ADR0008）。メールアドレスが未登録なら確認コードを、登録済みなら「すでに登録されています」をメールで送る。
+    // どちらの場合も同じ結果（202）にするので、Result は返さない。登録済みかどうかを知れるのは、メールを読める本人だけ。
+    // メールが送れなかったときは例外をそのまま外へ出す（500）。未登録でも登録済みでも同じように失敗するので、列挙には使えない
+    public async Task RegisterAsync(RegisterUserRequest request)
     {
-        // 漏えい済みパスワードの一覧と照合する（ADR0007）。
-        // ハッシュ化（わざと遅い計算）や DB への保存より先に行い、断るなら無駄な処理をしない
+        // ステップ1：すでに登録されているか確かめる
+        if (await _repository.FindByEmailAsync(request.Email) != null)
+        {
+            // 登録済み。確認前の登録は作らずに、知らせのメールだけ送る
+            await _emailSender.SendAsync(RegistrationEmails.AlreadyRegistered(request.Email));
+            return;
+        }
+
+        // ステップ2：コードを作り、ハッシュにして確認前の登録に保存する（同じメールアドレスの行があれば上書き）。
+        // 有効期限は、作った時刻から数える（Refresh Token と同じく TimeProvider の時刻を使う）
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var code = _verificationCodeGenerator.Generate();
+        await _pendingRegistrationRepository.UpsertAsync(new PendingRegistration
+        {
+            Email = request.Email,
+            CodeHash = _verificationCodeGenerator.Hash(code),
+            ExpiresAt = now + _verificationCodeGenerator.Lifetime,
+            CreatedAt = now,
+        });
+
+        // ステップ3：コードをメールで送る。コードそのもの（ハッシュにする前の値）を外に出すのは、このメールだけ
+        await _emailSender.SendAsync(
+            RegistrationEmails.VerificationCode(request.Email, code, _verificationCodeGenerator.Lifetime));
+    }
+
+    // 登録の2つ目（ADR0008）。確認コードを確かめて users に行を作り、Access Token と Refresh Token を発行する。
+    // 漏えい済みのパスワードなら PasswordBreached。
+    // 確認前の登録が無い・期限切れ・試した回数が上限・コードが違う、はどれも InvalidVerificationCode（区別しない）
+    public async Task<Result<TokenResponse>> VerifyEmailAsync(VerifyEmailRequest request)
+    {
+        // ステップ1：漏えい済みパスワードの一覧と照合する（ADR0007）。
+        // コードを確かめる前に行い、パスワードを選び直してもらうときに、試せる回数を減らさない
         var breachCheck = await _breachedPasswordChecker.CheckAsync(request.Password);
 
         if (breachCheck == BreachCheckResult.Breached)
         {
-            return Result<UserResponse>.Failure(UserErrors.PasswordBreached);
+            return Result<TokenResponse>.Failure(UserErrors.PasswordBreached);
         }
 
         // HIBP が応答しなかった。HIBP の障害で登録を止めたくないので、照合を飛ばして登録を続ける（fail-open）。
@@ -73,23 +113,45 @@ public class UserService
             _logger.LogWarning("漏えい済みパスワードの照合先（HIBP）が応答しなかったため、照合を飛ばして登録を続けます。");
         }
 
-        // NotBreached と Unavailable は、このまま下の登録へ進む
+        // ステップ2：確認前の登録を探し、使えるかを確かめる。
+        // ここから下の失敗は、どれも同じ InvalidVerificationCode で返す（理由は UserErrors を参照）
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var pending = await _pendingRegistrationRepository.FindByEmailAsync(request.Email);
 
-        // 受け取った内容から、保存するエンティティを作る（IDは設定しない）
-        var user = new User { Email = request.Email, DisplayName = request.DisplayName };
-
-        // パスワードをハッシュ化して入れる。平文のパスワードは User に入れず、どこにも保存しない。
-        // HashPassword が User を受け取るのは、ユーザーごとに方式を変える実装にも差し替えられるようにするため
-        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
-
-        // 同じメールアドレスのユーザーがいれば追加されない
-        if (!await _repository.AddIfEmailNotDuplicatedAsync(user))
+        if (pending == null || pending.ExpiresAt <= now)
         {
-            return Result<UserResponse>.Failure(UserErrors.EmailDuplicated);
+            return Result<TokenResponse>.Failure(UserErrors.InvalidVerificationCode);
         }
 
-        // 追加後の user には、DB が振ったIDが入っている
-        return Result<UserResponse>.Success(ToResponse(user));
+        // ステップ3：試した回数を先に数えてから、コードを比べる。
+        // 比べてから「違ったら数える」にすると、同時にたくさん送られたときに、どれも数える前の回数を見て比べてしまい、
+        // 上限を超えて試せる。先に条件付きの UPDATE で1回分を使い、使えなかった（上限に達していた）ら比べない
+        if (!await _pendingRegistrationRepository.TryUseAttemptAsync(pending, _verificationCodeGenerator.MaxAttempts))
+        {
+            return Result<TokenResponse>.Failure(UserErrors.InvalidVerificationCode);
+        }
+
+        if (!_verificationCodeGenerator.Matches(request.Code, pending.CodeHash))
+        {
+            return Result<TokenResponse>.Failure(UserErrors.InvalidVerificationCode);
+        }
+
+        // ステップ4：ユーザーを作り、確認前の登録を消す。
+        // メールアドレスは、コードを受け取った（1つ目で入力された）形で保存する。
+        // パスワードのハッシュ化（わざと遅い計算）は、コードが合ってから行う
+        var user = new User { Email = pending.Email, DisplayName = request.DisplayName };
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+
+        // false は、確かめた後に別のリクエストが先に同じコードで登録を済ませた、
+        // または新しい登録で上書きされた（同時に来たとき）ということ
+        if (!await _pendingRegistrationRepository.CompleteAsync(pending, user))
+        {
+            return Result<TokenResponse>.Failure(UserErrors.InvalidVerificationCode);
+        }
+
+        // ステップ5：ログイン状態にする
+        var refreshToken = await StartRefreshTokenFamilyAsync(user.Id);
+        return Result<TokenResponse>.Success(ToTokenResponse(user.Id, refreshToken));
     }
 
     // メールアドレスとパスワードを確かめて、Access Token と、新しい系列の Refresh Token を発行する。
@@ -120,20 +182,8 @@ public class UserService
             await _repository.UpdatePasswordHashAsync(user, newHash);
         }
 
-        // ログインのたびに、新しい系列を始める（ADR0006）。
-        // 系列の有効期限（30日）はここで決まり、更新しても延びない
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var refreshToken = _refreshTokenGenerator.Generate();
-        await _refreshTokenRepository.AddAsync(new RefreshToken
-        {
-            UserId = user.Id,
-            FamilyId = Guid.NewGuid(),
-            TokenHash = _refreshTokenGenerator.Hash(refreshToken),
-            ExpiresAt = now + _refreshTokenGenerator.Lifetime,
-            FamilyExpiresAt = now + _refreshTokenGenerator.FamilyLifetime,
-            CreatedAt = now,
-        });
-
+        // ログインのたびに、新しい系列を始める（ADR0006）
+        var refreshToken = await StartRefreshTokenFamilyAsync(user.Id);
         return Result<TokenResponse>.Success(ToTokenResponse(user.Id, refreshToken));
     }
 
@@ -233,7 +283,26 @@ public class UserService
         return Result<UserResponse>.Success(ToResponse(user));
     }
 
-    // Access Token を発行して、受け取った Refresh Token と一緒に返す形にする（ログインと更新で同じ形）
+    // 新しい系列の Refresh Token を作って保存し、クライアントに渡す文字列を返す（ログインと、登録を済ませたとき）。
+    // 系列の有効期限（30日）はここで決まり、更新しても延びない（ADR0006）
+    private async Task<string> StartRefreshTokenFamilyAsync(long userId)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var refreshToken = _refreshTokenGenerator.Generate();
+        await _refreshTokenRepository.AddAsync(new RefreshToken
+        {
+            UserId = userId,
+            FamilyId = Guid.NewGuid(),
+            TokenHash = _refreshTokenGenerator.Hash(refreshToken),
+            ExpiresAt = now + _refreshTokenGenerator.Lifetime,
+            FamilyExpiresAt = now + _refreshTokenGenerator.FamilyLifetime,
+            CreatedAt = now,
+        });
+
+        return refreshToken;
+    }
+
+    // Access Token を発行して、受け取った Refresh Token と一緒に返す形にする（ログイン・更新・登録で同じ形）
     private TokenResponse ToTokenResponse(long userId, string refreshToken)
     {
         var accessToken = _tokenIssuer.Issue(userId);

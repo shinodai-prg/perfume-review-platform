@@ -355,6 +355,7 @@ Phase 2（Issue #49）で追加する。認証方式の判断は [ADR 0005](../a
 - メールアドレスの比較は、ブランド名などの「名前の比較」と違い、空白の正規化はしない（`lower(email)` だけ）
 - Gmail の「`.` を無視する」「`+` 以降を無視する」といった、メールサービスごとのルールは扱わない。ほかのサービスでは別のアドレスになるため
 - ロール（管理者かどうか）の列は、ロール別の認可を扱う Issue で追加する
+- 行を作るのは、メールアドレスの確認が済んだとき（Issue #59）。確認前の登録は pending_registrations に置く
 - レビューの `reviewer_name` を `user_id` に置き換えるのは、Issue #49 の対象外
 
 ### refresh_tokens
@@ -377,6 +378,28 @@ Phase 2（Issue #52）で追加する。トークンの設計の判断は [ADR 0
 - **使えなくするときは、`UPDATE ... WHERE id = @id AND revoked_at IS NULL` で書き換える。** 同じトークンで同時に更新されても、先に `UPDATE` した方だけが1行を書き換え、後の方は0行になる（後の方は先のコミットを待ってから条件を確かめ直す。Read Committed）。先に読んで「まだ使える」と確かめるだけだと、両方が確かめた後に両方が更新して、使える行が2つできてしまう。使えなくするのと新しい行の追加は、1つのトランザクションで行う
 - `family_id` のインデックス `ix_refresh_tokens_family_id` は、同じ系列をまとめて止めるため（使い回しの検知とログアウト）。`user_id` のインデックス `ix_refresh_tokens_user_id` は、EF Core が FK に自動で作る
 - 有効期限が切れた行は、今は消さない（ADR 0006）。消すときは、系列ごと期限が切れた行（`family_expires_at` を過ぎた行）だけを消す
+
+### pending_registrations
+
+Phase 2（Issue #59）で追加する。メールアドレスの確認と登録の列挙対策の判断は [ADR 0008](../adr/0008-email-verification.md) を参照。
+
+確認コードを入力してもらうまでの、確認前の登録を置く。確認が済んだら users に行を作り、この行は消す。users には確認済みの人だけが入るので、「確認が済むまでログインできない」がログインのコードを変えずに満たされる。
+
+| カラム | 型 | 制約 | 意図 |
+| :--- | :--- | :--- | :--- |
+| id | bigint | PK, IDENTITY | fragrances と同じ方針 |
+| email | text | NOT NULL | 登録の1つ目で入力されたまま保存する。一意インデックス `ux_pending_registrations_email_normalized`（`lower(email)`）で、1つのメールアドレスに1行だけにする（users と同じ比べ方）。確認できたら、この形のまま users に入れる |
+| code_hash | bytea | NOT NULL, CHECK（32バイト） | 確認コードの HMAC-SHA256。コードそのものは保存しない。6桁のコードは100万通りしかなく、ただの SHA-256 だと DB が漏れたときに全部試して当てられるので、サーバーだけが持つ鍵を混ぜる。`ck_pending_registrations_code_hash_length`（`octet_length(code_hash) = 32`） |
+| attempt_count | integer | NOT NULL, CHECK（0以上） | このコードを試した回数。上限（5回）に達したら使えない。`ck_pending_registrations_attempt_count_not_negative`（`attempt_count >= 0`） |
+| expires_at | timestamptz | NOT NULL | コードの有効期限。作った時から10分 |
+| created_at | timestamptz | NOT NULL | このコードを作った日時 |
+
+- **パスワードと表示名の列は持たない。** 登録の2つ目（コードの入力）で初めて受け取る。確認前の行にパスワードが無いので、別の人のコードを入力してしまっても、パスワードを決めるのは入力した本人になる（乗っ取られない）
+- **新しく登録が来たら、`INSERT ... ON CONFLICT (lower(email)) DO UPDATE` で上書きする。** コードのハッシュ・期限・作った日時を新しくし、`attempt_count` を0に戻す。使えるコードはいつも1つになる。先回り登録された行も、本人の登録で上書きされるので、本人は締め出されない。「探してから INSERT か UPDATE」と2回に分けると、同時に来た2つがどちらも「ない」と判断してしまうので、1文にする
+- **試した回数は、コードを比べる前に `UPDATE ... SET attempt_count = attempt_count + 1 WHERE id = @id AND code_hash = @hash AND attempt_count < 5` で数える。** 比べてから「違ったら数える」にすると、同時にたくさん送られたときにどれも数える前の回数を見て、上限を超えて試せてしまう。0行なら、上限に達していた（または間に上書きされた）
+- **確認できたら、`DELETE ... WHERE id = @id AND code_hash = @hash` と users への追加を、1つのトランザクションで行う。** 同じコードで同時に確認されても、先に `DELETE` した方だけが1行を消し、後の方は0行になる（refresh_tokens の使えなくする処理と同じ考え方）
+- `updated_at` は持たず、`IHasTimestamps` も実装しない。期限の計算と同じ時刻にそろえるため、`created_at` は Service が `TimeProvider` の時刻で入れる（refresh_tokens と同じ）
+- 期限が切れた行は、今は消さない（ADR 0008 の対象外）。同じメールアドレスでもう一度登録すれば上書きされる
 
 ## 制約の実装方法の整理
 

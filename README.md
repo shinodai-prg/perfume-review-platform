@@ -43,8 +43,9 @@ perfume-review-platform/
 
 1. `.env.example` を `.env` にコピーし、`POSTGRES_PASSWORD` に自分で決めたパスワードを設定する。`.env` は Git に含めない（パスワードは接続文字列に埋め込むため、`;` を含めない）
    - `JWT_SIGNING_KEY` には、JWT の署名の鍵として `openssl rand -base64 48` の出力を設定する（32バイト以上のランダムな値。無い・短いと API が起動しない）
+   - `VERIFICATION_CODE_HMAC_KEY` には、登録の確認コードのハッシュに使う鍵として、同じ作り方で**別の**値を設定する（無い・短いと API が起動しない）
 2. Docker Desktop の起動後、リポジトリのルートで `docker compose up -d --build` を実行する
-3. ブラウザで http://localhost:8080/swagger を開く
+3. ブラウザで http://localhost:8080/swagger を開く。ユーザー登録の確認コードのメールは、開発用のメールサーバー（Mailpit）の http://localhost:8025 に届く
 
 API は開発環境（Development）として起動し、起動時に次のことを自動で行う。本番ではどちらも行わない。
 
@@ -55,7 +56,7 @@ API と DB は、ホストの `127.0.0.1`（API は `8080`、DB は `5432`）だ
 
 ### API をコンテナの外で動かす（デバッグ用）
 
-1. `docker compose up -d db` で DB だけを起動する
+1. `docker compose up -d db mailpit` で DB と開発用のメールサーバーだけを起動する（登録の確認コードは Mailpit に届き、http://localhost:8025 で見られる）
 2. 接続文字列を User Secrets に設定する（初回だけ）
 
    ```sh
@@ -68,7 +69,13 @@ API と DB は、ホストの `127.0.0.1`（API は `8080`、DB は `5432`）だ
    dotnet user-secrets set "Jwt:SigningKey" "$(openssl rand -base64 48)" --project backend/PerfumeReview.Api
    ```
 
-4. `dotnet run --project backend/PerfumeReview.Api` で起動し、http://localhost:5222/swagger を開く
+4. 確認コードの HMAC の鍵を User Secrets に設定する（初回だけ。JWT の鍵とは別の値にする）
+
+   ```sh
+   dotnet user-secrets set "VerificationCode:HmacKey" "$(openssl rand -base64 48)" --project backend/PerfumeReview.Api
+   ```
+
+5. `dotnet run --project backend/PerfumeReview.Api` で起動し、http://localhost:5222/swagger を開く
 
 ### テスト
 

@@ -11,16 +11,21 @@ public class LoginApiTests : IClassFixture<CustomWebApplicationFactory>
 {
     private const string LoginUrl = "/api/auth/login";
 
+    private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public LoginApiTests(CustomWebApplicationFactory factory) => _client = factory.CreateClient();
+    public LoginApiTests(CustomWebApplicationFactory factory)
+    {
+        _factory = factory;
+        _client = factory.CreateClient();
+    }
 
     [Fact]
     public async Task 登録したメールアドレスとパスワードでログインすると200とAccessTokenとRefreshTokenを返す()
     {
         // Arrange
         var email = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, email);
+        await TestUsers.RegisterAsync(_factory, email);
 
         // Act
         var response = await _client.PostAsJsonAsync(LoginUrl, new { email, password = TestUsers.Password });
@@ -40,7 +45,7 @@ public class LoginApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var email = TestUsers.UniqueEmail();
-        var user = await TestUsers.RegisterAsync(_client, email);
+        var user = await TestUsers.RegisterAsync(_factory, email);
 
         // Act
         var token = await TestUsers.LoginAsync(_client, email);
@@ -71,7 +76,7 @@ public class LoginApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var email = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, email);
+        await TestUsers.RegisterAsync(_factory, email);
 
         // Act
         var response = await _client.PostAsJsonAsync(LoginUrl, new { email = email.ToUpperInvariant(), password = TestUsers.Password });
@@ -85,7 +90,7 @@ public class LoginApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var email = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, email);
+        await TestUsers.RegisterAsync(_factory, email);
 
         // Act：パスワードだけが違う場合と、メールアドレスが登録されていない場合
         var wrongPassword = await _client.PostAsJsonAsync(LoginUrl, new { email, password = TestUsers.Password + "x" });

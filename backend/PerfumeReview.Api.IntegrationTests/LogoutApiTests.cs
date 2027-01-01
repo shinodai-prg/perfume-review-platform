@@ -13,9 +13,14 @@ public class LogoutApiTests : IClassFixture<CustomWebApplicationFactory>
     private const string LogoutUrl = "/api/auth/logout";
     private const string RefreshUrl = "/api/auth/refresh";
 
+    private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public LogoutApiTests(CustomWebApplicationFactory factory) => _client = factory.CreateClient();
+    public LogoutApiTests(CustomWebApplicationFactory factory)
+    {
+        _factory = factory;
+        _client = factory.CreateClient();
+    }
 
     // Refresh Token を送ってログアウトする
     private Task<HttpResponseMessage> LogoutAsync(string refreshToken)
@@ -28,7 +33,7 @@ public class LogoutApiTests : IClassFixture<CustomWebApplicationFactory>
     // 1回更新して、使用済みになった最初のトークンと、受け取った新しいトークンを返す
     private async Task<(string Used, string Current)> RotateOnceAsync()
     {
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var response = await RefreshAsync(login.RefreshToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var refreshed = await response.Content.ReadFromJsonAsync<TokenResponse>();
@@ -39,7 +44,7 @@ public class LogoutApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task ログアウトすると204を返しそのRefreshTokenでは更新できなくなる()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
 
         // Act
         var response = await LogoutAsync(login.RefreshToken);
@@ -68,7 +73,7 @@ public class LogoutApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange：同じユーザーが PC とスマホでログインしている
         var email = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, email);
+        await TestUsers.RegisterAsync(_factory, email);
         var pc = await TestUsers.LoginForTokensAsync(_client, email);
         var phone = await TestUsers.LoginForTokensAsync(_client, email);
 
@@ -83,7 +88,7 @@ public class LogoutApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 同じRefreshTokenで2回ログアウトしても204を返す()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(login.RefreshToken)).StatusCode);
 
         // Act
@@ -108,7 +113,7 @@ public class LogoutApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task ログアウトしてもAccessTokenは有効期限まで使える()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
 
         // Act
         Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(login.RefreshToken)).StatusCode);

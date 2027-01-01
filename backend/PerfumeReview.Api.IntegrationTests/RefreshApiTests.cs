@@ -69,7 +69,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Act：同じユーザーで2回ログインする
         var email = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, email);
+        await TestUsers.RegisterAsync(_factory, email);
         var first = await TestUsers.LoginForTokensAsync(_client, email);
         var second = await TestUsers.LoginForTokensAsync(_client, email);
 
@@ -82,7 +82,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task DBにはRefreshTokenそのものではなくSHA256のハッシュだけを保存する()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
 
         // Act
         var row = await FindRowAsync(login.RefreshToken);
@@ -97,7 +97,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task ログインすると新しい系列を始め有効期限は7日で系列の上限は30日になる()
     {
         // Arrange・Act
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var row = await FindRowAsync(login.RefreshToken);
 
         // Assert
@@ -114,7 +114,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task RefreshTokenで更新すると200と新しいAccessTokenとRefreshTokenを返す()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
 
         // Act
         var response = await RefreshAsync(login.RefreshToken);
@@ -137,7 +137,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 更新すると古い行は使えなくなり新しい行は系列のIDと系列の上限を引き継ぐ()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var before = await FindRowAsync(login.RefreshToken);
 
         // Act
@@ -163,7 +163,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 新しいRefreshTokenで続けて更新できる()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var token = login.RefreshToken;
 
         // Act・Assert：受け取ったトークンに乗り換えながら、3回続けて更新できる
@@ -179,7 +179,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 系列の上限が7日より近いときは新しいトークンの有効期限を系列の上限にそろえる()
     {
         // Arrange：系列の上限が残り1日の状態にする
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var familyExpiresAt = DateTime.UtcNow.AddDays(1);
         await SetExpiresAsync(login.RefreshToken, expiresAt: familyExpiresAt, familyExpiresAt: familyExpiresAt);
 
@@ -198,7 +198,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 使用済みのRefreshTokenをもう一度送ると401を返す()
     {
         // Arrange：1回更新して、最初のトークンを使用済みにする
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(login.RefreshToken)).StatusCode);
 
         // Act
@@ -212,7 +212,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 有効期限が切れたRefreshTokenは401を返す()
     {
         // Arrange：有効期限を1分前にする（系列の上限はまだ先）
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var now = DateTime.UtcNow;
         await SetExpiresAsync(login.RefreshToken, expiresAt: now.AddMinutes(-1), familyExpiresAt: now.AddDays(20));
 
@@ -238,7 +238,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     public async Task 同じRefreshTokenで同時に更新すると成功は1回だけで受け取ったトークンも止まる()
     {
         // Arrange
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
 
         // Act：同じトークンで5回同時に更新する
         var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(login.RefreshToken)));
@@ -272,7 +272,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     // 1回更新して、使用済みになった最初のトークンと、受け取った新しいトークンを返す
     private async Task<(string Used, string Current)> RotateOnceAsync()
     {
-        var login = await TestUsers.RegisterAndLoginAsync(_client);
+        var login = await TestUsers.RegisterAndLoginAsync(_factory);
         var response = await RefreshAsync(login.RefreshToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var refreshed = await response.Content.ReadFromJsonAsync<TokenResponse>();
@@ -315,7 +315,7 @@ public class RefreshApiTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange：同じユーザーが2回ログインする（PC とスマホ、のように系列が2つできる）
         var email = TestUsers.UniqueEmail();
-        await TestUsers.RegisterAsync(_client, email);
+        await TestUsers.RegisterAsync(_factory, email);
         var pc = await TestUsers.LoginForTokensAsync(_client, email);
         var phone = await TestUsers.LoginForTokensAsync(_client, email);
 
